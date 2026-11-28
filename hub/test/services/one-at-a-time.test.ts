@@ -8,7 +8,7 @@ import { OneAtATimeRefused, Services, type Run } from '../../src/services/servic
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function world(t: import('node:test').TestContext) {
+async function world(t: import('node:test').TestContext, updating: (serverId: string) => string | null = () => null) {
   const units: Record<string, string> = { 'gtnh.service': 'active', 'astral.service': 'inactive', 'caddy.service': 'inactive' };
   const online: Record<string, boolean> = { gtnh: true, astral: false };
   const ran: string[] = [];
@@ -37,6 +37,8 @@ async function world(t: import('node:test').TestContext) {
     ],
     [],
     run,
+    undefined,
+    updating,
   );
   services.start();
   t.after(() => services.stop());
@@ -75,5 +77,25 @@ test('once the other is down, a start goes ahead; a unit still stopping or a ser
   units['gtnh.service'] = 'inactive';
   await services.read('gtnh');
   await services.act('astral', 'start', 'web:alex', 'alex');
+  assert.equal(ran.length, 1);
+});
+
+test('two starts inside one poll: the second is refused, as the first counts as activating until read', async (t) => {
+  const { services, units, online, ran } = await world(t);
+  online.gtnh = false;
+  units['gtnh.service'] = 'inactive';
+  await services.read('gtnh');
+  await services.act('astral', 'start', 'web:alex', 'alex'); // systemd hasn't been read since
+  await assert.rejects(services.act('gtnh', 'start', 'web:bo', 'bo'), /Stop Create: Astral first/);
+  assert.equal(ran.length, 1);
+});
+
+test('while a pack update runs on one server of the group, the other is refused its start: the job starts its own again', async (t) => {
+  const { services, units, online, ran } = await world(t, (id) => (id === 'gtnh' ? 'pack update' : null));
+  online.gtnh = false; // the job stopped it
+  units['gtnh.service'] = 'inactive';
+  await services.read('gtnh');
+  await assert.rejects(services.act('astral', 'start', 'web:alex', 'alex'), /A pack update runs on GTNH/);
+  await services.act('gtnh', 'start', 'pack', 'pack'); // the job's own start, at its gate
   assert.equal(ran.length, 1);
 });

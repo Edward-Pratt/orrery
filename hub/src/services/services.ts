@@ -12,7 +12,8 @@
 // online (how a factorio server's countdown ends: `RestartScheduler`'s `restart`), audited the same; `ofServer` is a
 // server's linked service, `serverOf` a service's server; `read(id)` reads one unit now (a pack update polls a stop with it; agent-backed: its last
 // pushed state); `environment(id)` its `Environment=` (whether it names a server's Java link; none for an
-// agent-backed one). Units go after `--` or as `--unit=`. Agent-backed services are left out of the hub host's polkit
+// agent-backed one). A start or restart that would put two servers of a `oneAtATime` group up at once is refused
+// (`OneAtATimeRefused`, `one-at-a-time.ts`), in `act` and `now` alike. Units go after `--` or as `--unit=`. Agent-backed services are left out of the hub host's polkit
 // `UNITS` (`deploy/orrery-hub.rules`): an explicit exception to keeping it in sync with `integrations.systemd`, as
 // the hub never runs systemctl on them. Hub core.
 
@@ -78,6 +79,8 @@ export class Services {
   #timer: NodeJS.Timeout | undefined;
   #watching = false;
   #alone: OneAtATime;
+  /** Local units started since their last read: they count as activating for one at a time until then. */
+  #starting = new Set<string>();
 
   constructor(
     hub: Hub,
@@ -87,13 +90,14 @@ export class Services {
     checks: CheckConfig[],
     run: Run,
     agents?: Pick<Agents, 'list' | 'request' | 'on'>,
+    updating?: (serverId: string) => string | null,
   ) {
     this.#hub = hub;
     this.#restarts = restarts;
     this.#run = run;
     this.#services = new Map(services.map((s) => [s.id, s]));
     for (const s of servers) if (s.service) this.#servers.set(s.service, s.id);
-    this.#alone = new OneAtATime(hub, servers, (id) => this.#states.get(id)?.state);
+    this.#alone = new OneAtATime(hub, servers, (id) => (this.#starting.has(id) ? 'activating' : this.#states.get(id)?.state), updating);
     this.#checks = checks;
     this.#agents = agents;
     for (const a of agents?.list() ?? []) {
@@ -152,6 +156,7 @@ export class Services {
       at = this.#restarts.pending(server.id)!.at;
     } else {
       await run();
+      this.#started(id, verb);
     }
     this.#hub.audit(by, `service ${verb}`, id, at === null ? s.unit : `${s.unit}, after a ${CLEAN_STOP_MINUTES} min countdown`);
     return at;
@@ -167,6 +172,7 @@ export class Services {
     if (!s) throw new Error(`no service ${id}`);
     this.#refuseTwo(id, verb);
     await this.#backend(s).act(verb);
+    this.#started(id, verb);
     this.#hub.audit(by, `service ${verb}`, id, s.unit);
   }
 
@@ -174,6 +180,11 @@ export class Services {
   #refuseTwo(id: string, verb: ServiceVerb): void {
     const why = this.#alone.refusal(id, verb);
     if (why !== null) throw new OneAtATimeRefused(why);
+  }
+
+  /** A local unit just started counts as activating until its next read, so a second start can't slip in before it. */
+  #started(id: string, verb: ServiceVerb): void {
+    if (verb !== 'stop' && !this.#agentOf.has(id)) this.#starting.add(id);
   }
 
   list(): ServiceStatus[] {
@@ -257,6 +268,7 @@ export class Services {
       return;
     }
     const prop = (key: string) => new RegExp(`^${key}=(.*)$`, 'm').exec(out)?.[1] ?? 'unknown';
+    this.#starting.delete(s.id);
     this.#set(s, { state: prop('ActiveState'), sub: prop('SubState') });
   }
 

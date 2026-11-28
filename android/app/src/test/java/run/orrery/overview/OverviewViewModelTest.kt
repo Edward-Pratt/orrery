@@ -119,6 +119,21 @@ class OverviewViewModelTest {
         assertNull(confirmOf(Action.Backup(Samples.servers[0])))
     }
 
+    @Test fun aResetDropsWhatTheOldSessionStillHadInFlight() = runBlocking {
+        val slow = java.util.concurrent.CountDownLatch(1)
+        hub.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.url.encodedPath == "/api/integrations") slow.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                return ok(Samples.raw.getValue(request.url.encodedPath.removePrefix("/api/")).toString())
+            }
+        }
+        vm.load()
+        vm.reset() // a logout while the load waits on the hub
+        slow.countDown()
+        kotlinx.coroutines.delay(500)
+        assertEquals(OverviewUi(), vm.ui.value)
+    }
+
     @Test fun a401IsTheClientsLogout() = runBlocking {
         hub.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest) = MockResponse.Builder().code(401).body("Not logged in").build()

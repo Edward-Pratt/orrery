@@ -9,7 +9,10 @@ package run.orrery.overview
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -49,11 +52,16 @@ data class OverviewUi(
 class OverviewViewModel(private val api: HubApi, private val events: () -> Flow<FeedEvent>) : ViewModel() {
     private val state = MutableStateFlow(OverviewUi())
     val ui: StateFlow<OverviewUi> = state.asStateFlow()
+    // Every job of this session (loads, the stream, refetches, actions) runs here, so `reset` cancels them all: one
+    // still in flight at a logout can't write the old user's data back.
+    private var session = newSession()
     private var following: Job? = null
     private var refetching: Job? = null
 
+    private fun newSession() = CoroutineScope(viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext[Job]))
+
     fun load() {
-        viewModelScope.launch {
+        session.launch {
             state.update { it.copy(loading = true, error = null) }
             failing({ e -> state.update { it.copy(loading = false, error = e) } }) {
                 val on = api.integrations()
@@ -73,7 +81,7 @@ class OverviewViewModel(private val api: HubApi, private val events: () -> Flow<
     /** Follows the live stream until `stop`; a screen calls it while it is open. */
     fun follow() {
         if (following?.isActive == true) return
-        following = viewModelScope.launch {
+        following = session.launch {
             events().collect { e ->
                 val now = state.value.overview ?: return@collect
                 when (val change = now.apply(e)) {
@@ -92,14 +100,16 @@ class OverviewViewModel(private val api: HubApi, private val events: () -> Flow<
 
     /** Forgets everything, at a logout: the next user starts from nothing. */
     fun reset() {
-        stop()
-        refetching?.cancel()
+        session.cancel()
+        session = newSession()
+        following = null
+        refetching = null
         state.value = OverviewUi()
     }
 
     private fun refetch() {
         refetching?.cancel()
-        refetching = viewModelScope.launch {
+        refetching = session.launch {
             failing({}) {
                 val servers = api.servers()
                 state.update { s -> s.copy(overview = s.overview?.copy(servers = servers)) }
@@ -123,7 +133,7 @@ class OverviewViewModel(private val api: HubApi, private val events: () -> Flow<
     fun messageShown() = state.update { it.copy(message = null) }
 
     private fun run(action: Action) {
-        viewModelScope.launch {
+        session.launch {
             failing({ e -> state.update { it.copy(message = e) } }) {
                 val done = when (action) {
                     is Action.Restart -> api.restart(action.server.id, RESTART_MINUTES).let { "${action.server.name} restarts in $RESTART_MINUTES minutes" }

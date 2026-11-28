@@ -2,10 +2,13 @@
 // `<root>/current` resolves to, else `dev`; the dashboard, the `<webDir>.release` stamp, else the newest ok `web`
 // deploy; a Mod, for each minecraft server, `mod-v` + its hello's `modVersion`; an Agent, for each one (`agent.hosts`,
 // with its server; none without the agents integration), the `agentVersion` its latest `agentHello` named,
-// `agent-vX.Y.Z`, a bare version prefixed. Null: unknown. Hub core.
+// `agent-vX.Y.Z`, a bare version prefixed. Null: unknown. `loadedRelease`: the hub release this process loaded, from its
+// own files' path (Node resolves `current`, so it names the release it started from, whatever `current` says now).
+// Hub core.
 
 import { readFileSync, realpathSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { DeployPart } from '../types.ts';
 import type { DeploysDeps } from './deploys.ts';
 import { TAG } from './release-rules.ts';
@@ -36,4 +39,9 @@ export function runningRelease(d: Pick<DeploysDeps, 'config' | 'db' | 'agents' |
   const v = d.hub.modVersion(on!);
   if (v === undefined) return null;
   return /^\d+\.\d+\.\d+$/.test(v) ? `mod-v${v}` : v;
+}
+
+/** The hub release this process loaded (`releases/<hub-vX.Y.Z>/` in its own path); null: a plain checkout, or unknown. */
+export function loadedRelease(path = fileURLToPath(import.meta.url)): string | null {
+  return /\/releases\/(hub-v\d+\.\d+\.\d+)\//.exec(path)?.[1] ?? null;
 }

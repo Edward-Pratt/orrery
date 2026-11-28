@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import type { DeploysAnswer } from '../../src/api.ts';
 import type { RunRestore } from '../../src/backups/restore.ts';
 import { startHub } from '../../src/start.ts';
+import { loadedRelease } from '../../src/updates/running-release.ts';
 import { loginAs } from '../web/web-hub.ts';
 import { until } from '../fake-mod.ts';
 import { JARS, modRunning, rel, RELEASES, rows, start, world } from './deploys-world.ts';
@@ -27,6 +28,13 @@ test('releases per part, newest first, without drafts, prereleases or foreign ta
   assert.equal(a.error, null);
   assert.equal(a.newerAfterDays, 14);
   assert.deepEqual(a.history, []);
+});
+
+test('the release a hub loaded is the releases/<tag> its own files resolve to; a checkout has none', () => {
+  assert.equal(loadedRelease('/home/opc/orrery/releases/hub-v2.7.0/hub/src/updates/running-release.ts'), 'hub-v2.7.0');
+  assert.equal(loadedRelease('/home/opc/orrery/releases/web-v2.7.0/hub/src/x.ts'), null);
+  assert.equal(loadedRelease('/home/edward/ClaudeCode/orrery/hub/src/updates/running-release.ts'), null);
+  assert.equal(loadedRelease(), null, 'these tests run from a checkout');
 });
 
 test('a factorio server gets no Mod row', async (t) => {

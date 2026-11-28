@@ -24,6 +24,7 @@ export type DeployCtx = {
   modTimeoutMs: number;
   agentTimeoutMs: number;
   countdownMinutes: number;
+  loaded: string | null; // the hub release this process loaded (`loadedRelease`)
   starting: boolean; // between the checks and the row, so two requests can't both pass
   // The class's own, by reference: see `Deploys`.
   timers: Set<NodeJS.Timeout>;
@@ -68,7 +69,10 @@ export function later(c: DeployCtx, fn: () => void, ms: number): NodeJS.Timeout 
   return t;
 }
 
-/** Waits for a hub or dashboard deploy unit to end, then closes its row from the status file it wrote. */
+/**
+ * Waits for a hub or dashboard deploy unit to end, then closes its row from the status file it wrote; a hub deploy's ok
+ * counts only when this hub loaded its release (else failed, saying what runs).
+ */
 export function watch(c: DeployCtx, row: DeployRow, delayMs = 0): void {
   const poll = async () => {
     try {
@@ -81,7 +85,9 @@ export function watch(c: DeployCtx, row: DeployRow, delayMs = 0): void {
     const status = readStatus(c);
     // A file from an earlier deploy of the same tag (one rolled back, then tried again) isn't this one's.
     if (status && status.tag === row.to && Date.parse(status.finished) + 1000 > row.started) {
-      finish(c, row, status.outcome, status.log);
+      // A hub deploy is ok only when this hub, the one its restart started, loaded that release.
+      const wrong = row.part === 'hub' && status.outcome === 'ok' && c.loaded !== null && c.loaded !== row.to;
+      finish(c, row, wrong ? 'failed' : status.outcome, wrong ? `${status.log}\nThe deploy says ok, but this hub runs ${c.loaded}.` : status.log);
     } else finish(c, row, 'failed', 'interrupted: the deploy unit ended without reporting');
   };
   if (delayMs) later(c, () => void poll(), delayMs);

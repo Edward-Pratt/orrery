@@ -77,6 +77,8 @@ type Setup = {
   servers?: (dir: string) => ServerSettings[];
   countdownMinutes?: number;
   restore?: RunRestore;
+  /** The hub release this hub loaded (`DeploysOptions.loaded`); by default unknown, as in a checkout. */
+  loaded?: string | null;
 };
 
 /** Makes the temporary root, web dir and server folder (with the old jar), and a config with GitHub, web and Minecraft on. */
@@ -130,7 +132,7 @@ export async function start(t: TestContext, w: World, setup: Setup = {}) {
     run: w.systemd.run,
     github: w.github,
     restore: setup.restore,
-    deploys: { watchMs: 10, modTimeoutMs: 300, countdownMinutes: setup.countdownMinutes ?? 0 },
+    deploys: { watchMs: 10, modTimeoutMs: 300, countdownMinutes: setup.countdownMinutes ?? 0, loaded: setup.loaded ?? null },
   });
   let closed = false;
   const close = () => (closed ? Promise.resolve() : ((closed = true), handle.close()));

@@ -29,7 +29,7 @@ import { deployMod } from './deploy-mod.ts';
 import { begin, finish, HISTORY, unit, watch, type DeployCtx } from './deploy-rows.ts';
 import type { GitHub } from './github.ts';
 import { DeployRefused, FLOOR, MOD_BUILD, newestFirst, TAG } from './release-rules.ts';
-import { runningRelease } from './running-release.ts';
+import { loadedRelease, runningRelease } from './running-release.ts';
 
 export { AGENT_DEPLOY_MS } from './deploy-agent.ts';
 export { githubReader, type GitHub, type GitHubRelease } from './github.ts';
@@ -66,7 +66,15 @@ export type DeploysDeps = {
 };
 
 /** Shortened in tests. */
-export type DeploysOptions = { pollMs?: number; watchMs?: number; modTimeoutMs?: number; agentTimeoutMs?: number; countdownMinutes?: number };
+export type DeploysOptions = {
+  pollMs?: number;
+  watchMs?: number;
+  modTimeoutMs?: number;
+  agentTimeoutMs?: number;
+  countdownMinutes?: number;
+  /** The hub release this process loaded (default `loadedRelease()`); null: unknown, so a hub deploy's ok is taken as said. */
+  loaded?: string | null;
+};
 
 /**
  * Releases and deploys: GitHub's published releases (asked hourly and on `check`) against what each part runs, and
@@ -94,7 +102,7 @@ export class Deploys {
 
   constructor(
     deps: DeploysDeps,
-    { pollMs = 3_600_000, watchMs = 5_000, modTimeoutMs = 10 * 60_000, agentTimeoutMs = AGENT_DEPLOY_MS, countdownMinutes = 5 }: DeploysOptions = {},
+    { pollMs = 3_600_000, watchMs = 5_000, modTimeoutMs = 10 * 60_000, agentTimeoutMs = AGENT_DEPLOY_MS, countdownMinutes = 5, loaded = loadedRelease() }: DeploysOptions = {},
   ) {
     this.#d = deps;
     this.#pollMs = pollMs;
@@ -104,6 +112,7 @@ export class Deploys {
       modTimeoutMs,
       agentTimeoutMs,
       countdownMinutes,
+      loaded,
       starting: false,
       timers: this.#timers,
       listeners: this.#listeners,

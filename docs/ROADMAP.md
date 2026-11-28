@@ -239,7 +239,7 @@ copy target prunes and checks them itself. The hub reads the job's status file, 
 copies fail or are late, and shows the last copy in `/backup status`, the daily summary and a server's detail. A hub
 minor plus by-hand installs on both machines; the restore proof is a manual smoke. Factorio Saves come with #108.
 
-## Create: Astral: Fabric 1.18.2 packs and the Fabric Mod — built (2026-11-28), not released
+## Create: Astral: Fabric 1.18.2 packs and the Fabric Mod — released (`hub-v2.26.0`, `mod-v1.6.0`), not deployed
 
 Notes: `docs/notes/fabric-astral.md`. The owner's next priority: run Create: Astral, a Fabric 1.18.2 pack, on the hub
 host one at a time with GTNH. The library and New server take Fabric packs (loader and version from Fabric API in
@@ -247,7 +247,8 @@ host one at a time with GTNH. The library and New server take Fabric packs (load
 advancements, status, `/cmd`, `/discord link`; no per-dimension TPS or quests), released with `mod/`'s as one
 `mod-v*`; Backups are the pack's FTB Backups 2, whose names the hub and `restore-backup.sh` now take; a Backup is
 overdue only after play on every server; `oneAtATime` makes the hub refuse to start a server while another of its
-group is up. Hub minor and Mod minor, no protocol or dashboard change; the by-hand install and smoke are in the note.
+group is up. Hub minor and Mod minor, no protocol or dashboard change; the by-hand install and smoke are in the note,
+parked by the owner (slate #582).
 
 ## Status page — shipped (`hub-v2.21.0`, `web-v0.20.0`), live on `status.orrery.run`
 
@@ -257,9 +258,17 @@ The hub's `GET /api/public/status` answers only the servers listed in `integrati
 page boots alone from the dashboard's build (no shell, no session), served on its own Caddy site that proxies nothing else. Hub + web + Caddy and
 a DNS record, no Agent or mod change. Cut 2026-11-05 as `hub-v2.21.0`, then `web-v0.20.0`.
 
-## The App: orrery on Android — designed
+## The App: orrery on Android — built (2026-11-28), not released
 
-Notes: `docs/notes/android-app.md`. A native Android app (Kotlin, Jetpack Compose): the servers, services, checks and
+Notes: `docs/notes/android-app.md` · Decision: `docs/adr/0006-android-app.md`.
+
+| Part | What | State |
+|---|---|---|
+| Hub | `agentAlerts` moved to `agents/alert-hold.ts`; bearer sessions and `POST /api/app/session`; `app_devices`, push selection and the FCM sender (`integrations.web.push`, `FCM_SERVICE_ACCOUNT`); the API contract sample | merged (PRs #237–#240), not released |
+| `android/` | the part, its CI job and signed-APK release; the models, client, token store and Login; Overview, a server's page and Services, live; Settings and push | merged (PRs #241, #243–#245) |
+| Release | the hub minor, Firebase's key on the host, `android-v0.1.0`, the manual smokes | slate #104 |
+
+ A native Android app (Kotlin, Jetpack Compose): the servers, services, checks and
 Hosts at a glance; start, stop and restart; a server's restart and backup; and push notifications for problems and
 recoveries through Firebase Cloud Messaging. The hub gains bearer sessions (a password login as a User, the same
 `Users.login` as the dashboard's), phone registrations tied to their session, and an FCM sender. A new part `android/`, released as a signed APK

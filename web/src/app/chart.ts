@@ -1,10 +1,12 @@
 // `TimeSeries`: the one reusable graph, a line per `Series` (`[ms, value]` points; `step` for counts and states),
-// coloured from the theme's tokens. It loads `echarts.ts` (only the parts it uses, SVG renderer) lazily.
+// coloured from the theme's tokens. It loads `echarts.ts` (only the parts it uses, SVG renderer) lazily, reloading the
+// page if a dashboard deploy took that chunk away (`reloadIfStale`).
 // `PeriodPicker`: the period buttons (`PERIODS`) of every graph page.
 
 import { Component, computed, inject, input, model } from '@angular/core';
 import type { EChartsCoreOption } from 'echarts/core';
-import { NgxEchartsDirective, provideEchartsCore } from 'ngx-echarts';
+import { NGX_ECHARTS_CONFIG, NgxEchartsDirective } from 'ngx-echarts';
+import { reloadIfStale } from './reload';
 import { Theme } from './theme';
 
 /** One line: `[time in ms, value]` points, oldest first. */
@@ -18,7 +20,7 @@ export type Series = { name: string; points: [number, number][] };
 @Component({
   selector: 'app-time-series',
   imports: [NgxEchartsDirective],
-  providers: [provideEchartsCore({ echarts: () => import('./echarts') })],
+  providers: [{ provide: NGX_ECHARTS_CONFIG, useFactory: () => ({ echarts: reloadIfStale(() => import('./echarts')) }) }],
   template: `<div echarts [options]="options()" class="h-48"></div>`,
 })
 export class TimeSeries {

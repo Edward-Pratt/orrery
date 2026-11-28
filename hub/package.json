@@ -20,7 +20,7 @@
     "hono": "^4.13.21"
   },
   "devDependencies": {
-    "@types/node": "~24.19.2",
+    "@types/node": "~24.19.4",
     "oxlint": "1.95.0",
     "oxlint-tsgolint": "7.0.2008",
     "typescript": "^7.0.2"

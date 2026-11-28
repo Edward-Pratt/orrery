@@ -61,7 +61,7 @@ the dashboard holds a cookie, the App a bearer token.
 1. The Login screen posts `{ username, password }` to `POST /api/app/session` (JSON, over HTTPS; nothing but the hub
    ever sees the password). The hub runs the check `POST /api/login` runs (`hub/src/web/auth.ts`: `Users.login`, the
    per-name-and-address and per-address limits, the one 401 text for every failure, 429 with `Retry-After` while
-   locked) and, instead of setting a cookie, answers `{ token }`: a new row in `web_sessions`, stored hashed,
+   locked) and, instead of setting a cookie, answers `{ token }` (`AppSession`): a new row in `user_sessions`, stored hashed,
    expiring after `sessionDays`, the same as a cookie session.
 2. The App keeps the token in `EncryptedSharedPreferences` (see Stack) and sends it as `Authorization: Bearer
    <token>` on every request. It never keeps the password.
@@ -185,7 +185,7 @@ Like `agent/` and `factorio/`, `android/` is a part with its own versions (ADR 0
 - An app session is no stronger than a cookie session: same password check and login limits, same permissions on
   every request, same expiry, same audit actor `web:<name> (<id>)`.
 - The password crosses the network once, to the hub, over HTTPS; the App keeps only the token, and the token is
-  stored hashed in `web_sessions`, as now.
+  stored hashed in `user_sessions`, as a cookie session's is.
 - A push carries only a title and a line; nothing secret goes through Google (no tokens, addresses, passwords or
   logs). Server ids and names, check URLs and Host ids do.
 

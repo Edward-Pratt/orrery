@@ -1,5 +1,5 @@
 // The HTTP API's types for Users (`docs/notes/users.md`), re-exported by `api.ts`: the logged-in user (`Me`, with the
-// permissions they hold as `PermissionHeld`), the login and invite bodies (`LoginRequest`, `InviteInfo`,
+// permissions they hold as `PermissionHeld`), the login and invite bodies (`LoginRequest`, `AppSession`, `InviteInfo`,
 // `PasswordRequest`, `PasswordChange`), the Users page's (`UserView`, `UserGrant`, `GrantRequest`, `NewUserRequest`,
 // `UserChange`, `InviteAnswer`, `RoleView`, `RoleRequest`) and the vocabulary (`Permission`, `PermissionInfo`, from
 // `users/permissions.ts`). Imports only that pure file, so it compiles without `@types/node`, as `api.ts` does.
@@ -16,6 +16,11 @@ export type Me = { id: string; username: string; owner: boolean; permissions: Pe
 
 /** `POST /api/login`: 204 and the session cookie; 401 for every failure alike; 429 with `Retry-After` while locked. */
 export type LoginRequest = { username: string; password: string };
+/**
+ * `POST /api/app/session` (the App's login, a `LoginRequest`): its session's token, sent after as `Authorization:
+ * Bearer <token>`; no cookie. Its failures are `POST /api/login`'s.
+ */
+export type AppSession = { token: string };
 /** `GET /api/invites/:token`: whom the invite is for; 404 when it is unknown, used or expired. */
 export type InviteInfo = { username: string };
 /** `POST /api/invites/:token`: the password to set (12 to 256 characters); 204 and logged in. */

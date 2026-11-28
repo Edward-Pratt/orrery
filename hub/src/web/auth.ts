@@ -1,24 +1,30 @@
 // Web login and sessions (`authRoutes`, registered by `webApi` right after the reads without a session). First the
 // CSRF check (Origin and a JSON content type on everything but GET/HEAD; an upload's chunk is raw bytes), so the login
-// gets it too. Then, without a session: `POST /api/login` (`LoginRequest`: 204 and the `session` cookie; 401 "Wrong
+// gets it too; a request with an `Authorization` header (the App's: no browser sends one cross-site without a CORS
+// preflight, which is never answered) and the App's login need no Origin, only JSON. Then, without a session:
+// `POST /api/login` (`LoginRequest`: 204 and the `session` cookie; 401 "Wrong
 // username or password" for an unknown name, a wrong password, a user without one and a disabled user alike; 429
 // with `Retry-After` while `LoginLimit` locks the name from that address, or the address, and while `MAX_VERIFYING`
 // password checks run, so a flood can't fill Node's thread pool), `GET /api/invites/:token` (`InviteInfo`; 404
-// unknown, used or expired) and `POST /api/invites/:token` (`PasswordRequest`: `Users.acceptInvite`, then logged in as
-// a login is). Then the session check every later route sits behind: the cookie's row, then its user, read afresh on
+// unknown, used or expired), `POST /api/invites/:token` (`PasswordRequest`: `Users.acceptInvite`, then logged in as
+// a login is) and `POST /api/app/session` (the App's login: `/api/login`'s check, limits and answers, but 200
+// `AppSession`, its token, and no cookie). Then the session check every later route sits behind: the session's row
+// (`Authorization: Bearer <token>` when the header is there, never then the cookie, so one request can't mix the two;
+// else the `session` cookie), then its user, read afresh on
 // every request (`sessionUser`: a missing or disabled user is 401, so a changed grant counts at once; the event stream re-checks it); `c.get('user')` is a
 // `SessionUser`, `c.get('session')` the session's hash. Then the session's own routes: `GET /api/me` (`Me` only), `PUT
 // /api/me/password` (`PasswordChange`: the current one checked, and limited, as a login is; the user's other sessions
-// end), `POST /api/me/logout-all` and `POST /api/logout`. A login's address is the last `X-Forwarded-For` entry
+// end), `POST /api/me/logout-all` and `POST /api/logout` (a cookie cleared only on a cookie session). A login's address is the last `X-Forwarded-For` entry
 // (Caddy's: the hub binds loopback, so the header is always Caddy's), else the socket's. Session ids are random, sent
-// only in an httpOnly, Secure, SameSite=Lax cookie on `/api`, stored as `hashToken`, and expire after `sessionDays`.
-// A login is one console line (a failure with its address); passwords are never logged.
+// in an httpOnly, Secure, SameSite=Lax cookie on `/api` or, to the App alone, in its login's answer, stored as
+// `hashToken`, and expire after `sessionDays`; an App session is a dashboard one that arrived another way. A login is
+// one console line (a failure with its address); passwords and tokens are never logged.
 
 import { randomBytes } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Context, Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
-import type { InviteInfo, Me } from '../api.ts';
+import type { AppSession, InviteInfo, Me } from '../api.ts';
 import type { WebIntegration } from '../config.ts';
 import type { LoginLimit } from '../users/login-limit.ts';
 import { isOwner, permissionsOf } from '../users/permissions.ts';
@@ -36,6 +42,18 @@ const CHUNK = /^\/api\/uploads\/[^/]+$/;
 /** Password checks at once, at most: each holds one of the 4 threads of Node's pool (files, DNS) for ~40 ms. */
 export const MAX_VERIFYING = 2;
 const WRONG = 'Wrong username or password';
+/** The App's login: it has no token yet, so no header to skip the Origin check by. */
+const APP_LOGIN = '/api/app/session';
+
+/**
+ * The App's session token: what follows `Bearer ` in the `Authorization` header; '' for a header that holds none (no
+ * session, never the cookie's); undefined without the header (a dashboard request, by its cookie).
+ */
+function bearerOf(c: Context<Env>): string | undefined {
+  const header = c.req.header('authorization');
+  if (header === undefined) return undefined;
+  return /^Bearer ([A-Za-z0-9_-]{1,128})$/i.exec(header)?.[1] ?? '';
+}
 
 /** The user a session (its hash) logs in, with their grants: undefined once it has expired or ended, or its user is gone or disabled. */
 export function sessionUser({ users, sessions }: Pick<AuthDeps, 'users' | 'sessions'>, session: string): ReturnType<Users['resolve']> {
@@ -60,7 +78,8 @@ export function authRoutes(app: Hono<Env>, web: WebIntegration, { users, session
   // can't send that without a CORS preflight, which is never answered).
   app.use(async (c, next) => {
     if (c.req.method === 'GET' || c.req.method === 'HEAD') return next();
-    if (c.req.header('origin') !== origin) return c.text('Wrong origin', 403);
+    const app = bearerOf(c) !== undefined || (c.req.method === 'POST' && c.req.path === APP_LOGIN);
+    if (!app && c.req.header('origin') !== origin) return c.text('Wrong origin', 403);
     const type = c.req.header('content-type')?.split(';')[0]!.trim().toLowerCase();
     // The one exception: an upload's chunk is raw bytes (a cross-site form can't send that type either).
     const chunk = c.req.method === 'PUT' && CHUNK.test(c.req.path);
@@ -68,11 +87,15 @@ export function authRoutes(app: Hono<Env>, web: WebIntegration, { users, session
     await next();
   });
 
-  const startSession = (c: Context<Env>, user: UserRow) => {
+  /** A new session of `user`'s: its id, stored as its hash. */
+  const mintSession = (user: UserRow) => {
     const id = randomBytes(32).toString('base64url');
     sessions.addSession(hashToken(id), user.id, Date.now() + web.sessionDays * DAY_S * 1000);
-    setCookie(c, 'session', id, { ...COOKIE, maxAge: web.sessionDays * DAY_S });
+    return id;
   };
+  const startSession = (c: Context<Env>, user: UserRow) => setCookie(c, 'session', mintSession(user), { ...COOKIE, maxAge: web.sessionDays * DAY_S });
+  /** Clears the cookie, on a cookie session only: an App request carries none. */
+  const endCookie = (c: Context<Env>) => void (bearerOf(c) === undefined && deleteCookie(c, 'session', COOKIE));
   let verifying = 0;
   /**
    * Runs a password check of `name` from the request's address within the limits: a 429 while the pair or the address
@@ -93,7 +116,8 @@ export function authRoutes(app: Hono<Env>, web: WebIntegration, { users, session
     }
   }
 
-  app.post('/login', async (c) => {
+  /** A login's check within the limits, the dashboard's and the App's alike: its user, or the answer refusing it. */
+  async function login(c: Context<Env>): Promise<UserRow | Response> {
     const { username, password } = await jsonBody(c.req);
     const name = typeof username === 'string' ? username : '';
     const user = await limited(c, name, () => users.login(username, password));
@@ -103,9 +127,21 @@ export function authRoutes(app: Hono<Env>, web: WebIntegration, { users, session
       return c.text(WRONG, 401);
     }
     limit.clear(name, addressOf(c));
+    return user;
+  }
+
+  app.post('/login', async (c) => {
+    const user = await login(c);
+    if (user instanceof Response) return user;
     startSession(c, user);
     console.log(`[web] ${user.username} (${user.id}) logged in`);
     return c.body(null, 204);
+  });
+  app.post('/app/session', async (c) => {
+    const user = await login(c);
+    if (user instanceof Response) return user;
+    console.log(`[web] ${user.username} (${user.id}) logged in to the App`);
+    return c.json({ token: mintSession(user) } satisfies AppSession);
   });
   app.get('/invites/:token', (c) => {
     const username = users.invitee(c.req.param('token'));
@@ -124,8 +160,8 @@ export function authRoutes(app: Hono<Env>, web: WebIntegration, { users, session
   });
 
   app.use(async (c, next) => {
-    const cookie = getCookie(c, 'session');
-    const session = cookie ? hashToken(cookie) : undefined;
+    const id = bearerOf(c) ?? getCookie(c, 'session'); // with the header, never the cookie
+    const session = id ? hashToken(id) : undefined;
     const found = session ? sessionUser({ users, sessions }, session) : undefined;
     if (!session || !found) return c.text('Not logged in', 401);
     const { user, grants } = found;
@@ -154,12 +190,12 @@ export function authRoutes(app: Hono<Env>, web: WebIntegration, { users, session
   });
   app.post('/me/logout-all', (c) => {
     users.endSessions(c.get('user').id, usersActor(c.get('user')));
-    deleteCookie(c, 'session', COOKIE);
+    endCookie(c);
     return c.body(null, 204);
   });
   app.post('/logout', (c) => {
     sessions.deleteSession(c.get('session'));
-    deleteCookie(c, 'session', COOKIE);
+    endCookie(c);
     return c.body(null, 204);
   });
 }

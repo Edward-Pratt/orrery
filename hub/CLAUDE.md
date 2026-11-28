@@ -129,11 +129,14 @@ Runtime: `discord.js`, and `hono` with its Node adapter `@hono/node-server` (web
   once (the rest 429), so a flood can't fill Node's thread pool. The address is the last `X-Forwarded-For` entry,
   Caddy's, which holds only because the hub binds loopback: if it ever listens elsewhere, ignore the header. Invites
   and sessions are random, stored as their sha256 (a database copy logs nobody in); an invite is one use, 24 h, used
-  up before the password is hashed, and its link is answered once to whoever minted it. Session ids are sent only in
-  an httpOnly, Secure, SameSite=Lax cookie on `/api`, kept in `user_sessions` (never the Discord login's
+  up before the password is hashed, and its link is answered once to whoever minted it. Session ids are sent in
+  an httpOnly, Secure, SameSite=Lax cookie on `/api`, or to the Android App alone as its login's answer (`POST
+  /api/app/session`: `/api/login`'s check and limits, no cookie), which sends it back as `Authorization: Bearer`; a
+  request with that header is logged in by it alone, never by a cookie beside it, so one request can't mix the two.
+  Either is kept in `user_sessions` (never the Discord login's
   `web_sessions`: a hub rolled back past Users would take any row there for an admin's) and expire server-side; the session's user and grants are read
   afresh on every request, so a disabled user or a changed grant counts at once, and an open event stream re-checks its session every 25 s
-  and closes once it has ended. Every `/api` route but the login,
+  and closes once it has ended. Every `/api` route but the logins (the dashboard's and the App's),
   the invites and, with `integrations.web.status`,
   `/api/public/status` (the Status page: only the listed servers, built field by field: name, game, state, the player
   names online and uptime; never an id, an address, a token, a path or a Discord name) needs a session; every write
@@ -141,9 +144,11 @@ Runtime: `discord.js`, and `hono` with its Node adapter `@hono/node-server` (web
   reads too (a server's logs, its game settings, its mods zip, the audit log). No one grants, or changes a user holding, what they
   don't hold themself; `owner` is granted, and roles edited, by owners only; the last owner stays. The dashboard
   hiding a button is never the check. Every request but GET/HEAD (the login and logout too) must also carry `Origin`
-  = the public URL's origin (else 403) and a JSON content type (else 415): CSRF, alongside SameSite=Lax. The one
+  = the public URL's origin (else 403) and a JSON content type (else 415): CSRF, alongside SameSite=Lax. A request
+  with an `Authorization` header, and the App's login, need only the JSON: a browser never sends that header on its
+  own, nor cross-site without a CORS preflight, which is never answered, and the App's login sets no cookie. The one
   exception to JSON is an upload's chunk, `PUT /api/uploads/:upload` (exactly that method and path), which takes only
-  `application/octet-stream` (no cross-site form can send it); its Origin is checked all the same. Chat from the
+  `application/octet-stream` (no cross-site form can send it); its Origin is checked all the same (but for a bearer one). Chat from the
   dashboard goes through `ServerHub.say` like Discord's, under the name its user's Discord id linked (owners set it).
   The users CLI writes the live database as the hub's OS user: a shell as that user can mint an owner, which is the
   host's trust boundary already.

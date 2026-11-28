@@ -9,6 +9,8 @@ A hub for everything its owner runs or ships (game servers first); today a Disco
 - `agent/` — Node/TypeScript service on a remote Host that dials out to the hub and runs that Host's Factorio server. See `agent/CLAUDE.md`.
 - `web/` — the dashboard, an Angular app talking only to the hub's HTTP API. See `web/CLAUDE.md`.
 - `factorio/` — the Factorio mod `orrery`, control-only Lua, published on the mod portal. See `factorio/CLAUDE.md`.
+- `android/` — the Android App (`run.orrery`), Kotlin and Compose, a client of the hub's HTTP API only, released as a signed
+  APK. See `android/CLAUDE.md` and `docs/notes/android-app.md`.
 - `deploy/` — systemd units, polkit rules, the `Caddyfile` and the scripts for the production host and an
   Agent's Host, each script with its test. See `deploy/CLAUDE.md`. **Keep `orrery-hub.rules`' `UNITS` in sync with
   `integrations.systemd`** (its exceptions are listed there).
@@ -19,7 +21,7 @@ A hub for everything its owner runs or ships (game servers first); today a Disco
 - `docs/ROADMAP.md` — planned releases, linking each to its notes (older ones to their spec issue); update it when a
   release ships or scope moves.
 
-Nothing builds at the root: run pnpm in `hub/`, `web/` and `agent/` (each pins its version in `packageManager`), Gradle in `mod/` and `mod-fabric/`.
+Nothing builds at the root: run pnpm in `hub/`, `web/` and `agent/` (each pins its version in `packageManager`), Gradle in `mod/`, `mod-fabric/` and `android/`.
 
 ## Architecture rules
 
@@ -66,6 +68,7 @@ raise `MIN_PROTOCOL` only one release after a bump.
 cd hub && pnpm test && pnpm run typecheck && pnpm lint
 cd mod && ./gradlew spotlessApply build   # runs JUnit tests too
 cd mod-fabric && ./gradlew build          # the Fabric 1.18.2 Mod (needs a JDK 21 for its toolchain); JUnit too
+cd android && ./gradlew testDebugUnitTest lintDebug assembleDebug # the App (JDK 21, ANDROID_HOME at an SDK)
 cd web && pnpm test && pnpm run build && pnpm lint # the build also type-checks against the hub's API types
 cd agent && pnpm test && pnpm run typecheck && pnpm lint # the typecheck and lint also cover the hub's types it imports
 bash deploy/test-restore-backup.sh        # needs zip and unzip
@@ -91,10 +94,10 @@ smoke test in the release's notes (older releases: their tickets) — say so rat
 
 ## Releases
 
-Hub, mod, dashboard, agent and Factorio mod are versioned separately (`docs/adr/0001`), each by its own tag. Cut one
-with `.github/release.sh <hub|mod|web|agent|factorio> <major|minor|patch>` from an up-to-date, clean `main`. Never
+Hub, mod, dashboard, agent, Factorio mod and Android App are versioned separately (`docs/adr/0001`), each by its own tag. Cut one
+with `.github/release.sh <hub|mod|web|agent|factorio|android> <major|minor|patch>` from an up-to-date, clean `main`. Never
 delete or move a tag; fix a failed release forward with the next patch. When a change ships in several parts,
-release them in this order, each in place before the next: hub, dashboard, agent, Factorio mod. What the release
+release them in this order, each in place before the next: hub, dashboard, agent, Factorio mod, Android App. What the release
 workflow builds, how each part deploys, what still needs a hand, and the by-hand steps for the Factorio server are in
 `docs/RELEASING.md`.
 
@@ -109,7 +112,10 @@ the hub warns at start, the catalog still answers, and every game update is refu
 root-only `/etc/orrery-factorio-account.env`, read by `orrery-hub.service` alone through its
 `EnvironmentFile=-/etc/orrery-factorio-account.env` (the leading `-`: a hub without the file starts; `test-deploy.sh` checks
 that no other unit names it): the deploy units load `/etc/orrery.env`, and their `pnpm install` must never see the account.
-Never commit them or put them in `config.json`. `FCM_SERVICE_ACCOUNT` (the Firebase service account's key, its JSON in base64,
+Never commit them or put them in `config.json`. The App's release key is four GitHub repo secrets, read only by
+`release.yml`'s android job: `ANDROID_KEYSTORE` (the keystore, base64), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and
+`ANDROID_KEY_PASSWORD`. **Keep an offline copy of the keystore**: if it is lost, no later APK installs over the old one
+(Android refuses a different signature). `FCM_SERVICE_ACCOUNT` (the Firebase service account's key, its JSON in base64,
 for the Android App's push with `integrations.web.push`) lives in the root-only `/etc/orrery-fcm.env`, read the same way by
 `orrery-hub.service` alone (`EnvironmentFile=-`; `test-deploy.sh` checks no other unit names it); the hub sends Google only
 the JWT it signs, never the key, and logs none of it. `FACTORIO_API_KEY` (the mod portal, with "Publish Mods" and "Upload Mods") is a GitHub repo secret, read only by

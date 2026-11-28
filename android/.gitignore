@@ -1,0 +1,13 @@
+# Build output, Gradle's caches and the SDK path (local.properties names the home folder: never in a public repo).
+.gradle/
+.kotlin/
+build/
+local.properties
+# Signing keys stay out of git: CI decodes the release key from a secret; a copy is kept offline.
+*.jks
+*.keystore
+keystore.properties
+# The Firebase client config names the project: CI writes it from the GOOGLE_SERVICES_JSON secret (#103).
+app/google-services.json
+.idea/
+*.iml

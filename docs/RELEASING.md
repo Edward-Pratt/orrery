@@ -3,9 +3,9 @@
 How each part is versioned, cut and deployed, and the by-hand steps for the Factorio server. The rules that
 must be followed are repeated in the root `CLAUDE.md`; this is the reference behind them.
 
-Hub, mod, dashboard, agent and Factorio mod are versioned separately (`docs/adr/0001`); a part's version is only its latest
-`hub-vX.Y.Z`, `mod-vX.Y.Z`, `web-vX.Y.Z`, `agent-vX.Y.Z` or `factorio-vX.Y.Z` tag (the prefix is the part's folder).
-Cut one with `.github/release.sh <hub|mod|web|agent|factorio> <major|minor|patch>`
+Hub, mod, dashboard, agent, Factorio mod and Android App are versioned separately (`docs/adr/0001`); a part's version is only its latest
+`hub-vX.Y.Z`, `mod-vX.Y.Z`, `web-vX.Y.Z`, `agent-vX.Y.Z`, `factorio-vX.Y.Z` or `android-vX.Y.Z` tag (the prefix is the part's folder).
+Cut one with `.github/release.sh <hub|mod|web|agent|factorio|android> <major|minor|patch>`
 from an up-to-date, clean `main`: it shows the next tag and its notes, asks y/N (`--yes` skips) and pushes only that tag.
 Never delete or move a tag; fix a failed release forward with the next patch.
 `.github/workflows/release.yml` doesn't run CI again: its gate (`.github/release-gate.sh`, tested by `test-release.sh`)
@@ -18,7 +18,10 @@ that part's commits (`.github/notes.sh`); for the mod it attaches one jar per Mi
 its `package.json` carrying the tag's version (`.github/agent-tarball.sh`, tested by `test-release.sh`), as
 `orrery-agent-vX.Y.Z.tar.gz` plus its `.sha256`, and for the Factorio mod `orrery_<version>.zip`
 (`.github/factorio-zip.sh`, refusing a version that isn't `factorio/changelog.txt`'s top section), which `.github/factorio-publish.sh` then puts on the mod portal as `orrery` with the
-`FACTORIO_API_KEY` repo secret (both tested by `test-release.sh`). Deploy from the dashboard's Host page
+`FACTORIO_API_KEY` repo secret (both tested by `test-release.sh`), and for the Android App `orrery-android-vX.Y.Z.apk`, signed
+with the `ANDROID_*` repo secrets (a missing one fails the job; `.github/android-apk.sh` refuses an unsigned APK), its
+`versionName` the tag's version and its `versionCode` `major * 10000 + minor * 100 + patch` (`.github/android-version.sh`;
+both tested by `test-release.sh`). The App isn't deployed from Releases: install the APK on the phone from the release page. Deploy from the dashboard's Host page
 (Releases): a hub or dashboard deploy runs its `orrery-deploy@` / `orrery-deploy-web@` unit, a Mod deploy puts the jar in
 place at the end of the server's countdown, and an Agent deploy (a row per Host) sends its Agent `deploy`, which starts
 `orrery-agent-deploy@<tag>` on that Host. Only `hub-v2.6.0` / `web-v0.5.0` / `agent-v1.1.0` and later deploy (`FLOOR` in

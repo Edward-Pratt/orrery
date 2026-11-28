@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- web/public/favicon.svg's mark (light colours), its 32-unit box scaled 1.6x into the 66dp safe zone of 108. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:translateX="28.4" android:translateY="28.4" android:scaleX="1.6" android:scaleY="1.6">
+        <group android:rotation="-25" android:pivotX="16" android:pivotY="16">
+            <path
+                android:pathData="M2.5,16a13.5,6 0,1 0,27 0a13.5,6 0,1 0,-27 0"
+                android:strokeColor="#0d9488"
+                android:strokeAlpha="0.45"
+                android:strokeWidth="2" />
+            <path android:fillColor="#0d9488" android:pathData="M10.5,16a5.5,5.5 0,1 0,11 0a5.5,5.5 0,1 0,-11 0" />
+            <path android:fillColor="#f59e0b" android:pathData="M2,19.6a3.2,3.2 0,1 0,6.4 0a3.2,3.2 0,1 0,-6.4 0" />
+            <path android:fillColor="#f97316" android:pathData="M25.6,12.8a1.8,1.8 0,1 0,3.6 0a1.8,1.8 0,1 0,-3.6 0" />
+        </group>
+    </group>
+</vector>

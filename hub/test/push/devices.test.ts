@@ -113,6 +113,8 @@ test('Devices.live holds only live sessions of enabled users; the nightly prune 
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const db = new Db(join(dir, 'hub.db'));
   t.after(() => db.close());
+  const raw = new DatabaseSync(join(dir, 'hub.db'));
+  t.after(() => raw.close());
   const now = Date.now();
   for (const [user, session, expires] of [['u1', 's1', now + 60_000], ['u2', 's2', now + 60_000], ['u3', 's3', now - 1]] as const) {
     db.users.addUser({ id: user, username: user, discordId: null, created: now });
@@ -121,9 +123,11 @@ test('Devices.live holds only live sessions of enabled users; the nightly prune 
   }
   db.users.setDisabled('u2', true);
   assert.deepEqual(db.devices.live(now), [{ session: 's1', token: 'token-s1' }]);
+  const rows = () => (raw.prepare('SELECT session_id AS s FROM app_devices ORDER BY s').all() as { s: string }[]).map((r) => r.s);
   db.users.pruneSessions(now);
+  assert.deepEqual(rows(), ['s1', 's2']); // s3's expired session took its device with it
+  db.users.deleteUser('u2');
+  assert.deepEqual(rows(), ['s1']);
   db.devices.drop('token-s1');
   assert.deepEqual(db.devices.live(now), []);
-  const left = db.users.session('s2');
-  assert.equal(left, 'u2'); // a disabled user's session is the Users' to end; its phone gets nothing meanwhile
 });

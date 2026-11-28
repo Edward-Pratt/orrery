@@ -3,8 +3,8 @@
 // `aud` the token endpoint, one hour), traded at `TOKEN_URL` for an access token kept until a minute before it expires
 // (one trade at a time), then one data-only message per device to `projects/<projectId>/messages:send`: `kind`,
 // `tag`, `title` and `body`, Android priority HIGH for a Problem and NORMAL for a Recovery. Only the two Google hosts
-// in this file are asked, following no redirect, each request cut off after 10 s. A 404 (`UNREGISTERED`: the App was
-// removed or its token replaced) answers `gone`, for the caller to drop that device; `INVALID_ARGUMENT` doesn't (it is
+// in this file are asked, following no redirect, each request cut off after 10 s. A 404 whose answer names
+// `UNREGISTERED` (the App was removed or its token replaced) answers `gone`, for the caller to drop that device; `INVALID_ARGUMENT` doesn't (it is
 // also a bad message: dropping on it could wipe every device), nor does any other failure, which is logged by status
 // and dropped: no queue, no retry. Neither the key, the JWT, the access token nor a device token is ever logged. Hub core.
 
@@ -94,7 +94,8 @@ export class Fcm {
         body: JSON.stringify({ message }),
       });
       if (res.ok) return 'sent';
-      if (res.status === 404) return 'gone';
+      // Only a 404 naming UNREGISTERED: another 404 (a wrong project id) must not drop every device.
+      if (res.status === 404 && (await res.text()).slice(0, 4096).includes('UNREGISTERED')) return 'gone';
       if (res.status === 401) this.#access = undefined; // the next send trades again
       console.warn(`[push] a send failed: HTTP ${res.status}`);
       return 'failed';

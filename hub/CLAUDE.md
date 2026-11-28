@@ -11,6 +11,7 @@ pnpm users invite <name> [config]   # the break-glass invite: a new name becomes
 pnpm start          # node src/index.ts; reads ./config.json (or argv[2]), env DISCORD_TOKEN (only with integrations.discord),
                     # GITHUB_TOKEN (with integrations.github; also lets the library fetch Actions artifacts),
                     # FACTORIO_USERNAME and FACTORIO_TOKEN (optional, for game updates' mod links; without both, a warning, and every game update is refused: each has `orrery`, a portal mod)
+                    # FCM_SERVICE_ACCOUNT (optional, the App's push with integrations.web.push; without it, a warning, and no push)
 ```
 
 ## TypeScript constraints (type stripping)

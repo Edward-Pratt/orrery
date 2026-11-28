@@ -93,4 +93,7 @@ test('what goes through Google is fixed words, ids, names and numbers: no error,
   }
   assert.deepEqual(pushOf({ serverId: 'gtnh', type: 'crashed' }), { kind: 'problem', tag: 'server:gtnh:state', title: 'gtnh crashed', body: 'It stopped without a clean stop' });
   assert.equal(pushOf(PROBLEMS[7]!)!.body, 'TPS 12.3');
+  assert.doesNotMatch(pushOf(PROBLEMS[12]!)!.body, /orrery\.run/); // a check's URL can hold a credential
+  const long = pushOf(server({ severity: 'good', kind: 'packUpdateFinished', outcome: 'ok', from: `1\u0000${'9'.repeat(500)}`, to: '2', ms: 1 }))!;
+  assert.ok(long.body.length <= 200 && !/\p{Cc}/u.test(long.body) && long.title.length <= 100);
 });

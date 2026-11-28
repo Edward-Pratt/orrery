@@ -1,7 +1,7 @@
 // Web integration: the Hono HTTP API under `/api` (`webApi`), wired here in this order, which Hono's matching depends
 // on: the reads without a session (`publicRoutes`, in `web-public.ts`), then the CSRF check, the login, invites and
 // session check (`authRoutes`, in `auth.ts`), the permission each route needs (`permitRoutes`, `permit.ts`), the Users
-// page (`usersRoutes`, `web-users.ts`), `/api/integrations` (with `agents`, and `library` and `newServer` as below),
+// page (`usersRoutes`, `web-users.ts`), the App's phones (`appRoutes`, `web-app.ts`), `/api/integrations` (with `agents`, and `library` and `newServer` as below),
 // the deploys with GitHub on (`deploysRoutes`, `web-deploys.ts`), `/api/checks` only with checks on, the services'
 // list, logs and actions only with systemd on (`servicesRoutes`, `web-services.ts`), the Hosts (`hostsRoutes`,
 // `web-hosts.ts`), New server before `/servers/:id` (`newServerRoutes`, `web-packs.ts`), the servers' reads and the

@@ -5,7 +5,8 @@
 // own progress, watched as it runs) and `backupFinished` (every Backup; a failed one is still a Problem). Each carries
 // a `tag`, shared by a problem and its recovery (per server or target and pair), so the App replaces one with the
 // other. Title and body are fixed words with ids, names, versions and numbers only: never an error, a detail, a
-// reason or a log line, since a push goes through Google. Pure.
+// reason, a check's URL or a log line, since a push goes through Google; each is cut (`cut`: control characters
+// out, at most 100 characters a title, 200 a body), well inside FCM's 4 KB. Pure.
 
 import { formatBytes } from '../units.ts';
 import type { HubEvent, LiveEvent, Notice, TargetEvent } from '../servers/servers.ts';
@@ -27,6 +28,8 @@ const PAIR: Record<string, string> = {
 };
 /** A string from an Agent (a mount), fit for one line. */
 const plain = (s: string) => s.replace(/[\p{Cc}\p{Cf}]/gu, '').slice(0, 64);
+/** What goes out: control characters out (a version an Agent reported can hold any), cut to `max`. */
+const cut = (p: Push): Push => ({ ...p, title: p.title.replace(/[\p{Cc}\p{Cf}]/gu, '').slice(0, 100), body: p.body.replace(/[\p{Cc}\p{Cf}]/gu, '').slice(0, 200) });
 
 type Text = [title: string, body: string];
 
@@ -65,7 +68,7 @@ function targetText(e: TargetNoticeEvent): Text {
   const { id } = e;
   switch (e.kind) {
     case 'checkDown':
-      return [`Check ${id} is down`, e.url];
+      return [`Check ${id} is down`, 'It does not answer']; // never its URL: it can hold a credential
     case 'checkUp':
       return [`Check ${id} is up`, `${e.ms} ms`];
     case 'memoryHigh':
@@ -112,7 +115,11 @@ const kindOf = (severity: Notice['severity']): Push['kind'] | undefined =>
 
 /** The push an event makes, or undefined: most events make none. */
 export function pushOf(e: LiveEvent): Push | undefined {
-  if ('serverId' in e) return serverPush(e);
+  const push = 'serverId' in e ? serverPush(e) : targetPush(e);
+  return push && cut(push);
+}
+
+function targetPush(e: TargetEvent): Push | undefined {
   if (e.type !== 'notice' || NEVER.has(e.kind)) return undefined;
   const kind = kindOf(e.severity);
   if (!kind) return undefined;

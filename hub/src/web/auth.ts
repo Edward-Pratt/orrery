@@ -13,7 +13,7 @@
 // (`Authorization: Bearer <token>` when the header is there, never then the cookie, so one request can't mix the two;
 // else the `session` cookie), then its user, read afresh on
 // every request (`sessionUser`: a missing or disabled user is 401, so a changed grant counts at once; the event stream re-checks it); `c.get('user')` is a
-// `SessionUser`, `c.get('session')` the session's hash. Then the session's own routes: `GET /api/me` (`Me` only), `PUT
+// `SessionUser`, `c.get('session')` the session's hash, `c.get('bearer')` whether it came by the header (the App's). Then the session's own routes: `GET /api/me` (`Me` only), `PUT
 // /api/me/password` (`PasswordChange`: the current one checked, and limited, as a login is; the user's other sessions
 // end), `POST /api/me/logout-all` and `POST /api/logout` (a cookie cleared only on a cookie session). A login's address is the last `X-Forwarded-For` entry
 // (Caddy's: the hub binds loopback, so the header is always Caddy's), else the socket's. Session ids are random, sent

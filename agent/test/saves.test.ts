@@ -1,5 +1,5 @@
 // `saves` pushed on change only; a pre-update save named with its version's dots (`/orrery-save` given the `.zip`; the
-// fakes write a save where Factorio does, `fake-rcon.ts`'s `savedAs`); the 6 h save only after play (a fake clock); a
+// fakes write a save where Factorio does, `fake-rcon.ts`'s `savedAs`); the 6 h save only after play (a fake clock), a failed one tried again 10 minutes later; a
 // save that never appears (or keeps growing) fails after the bounded wait; one save at a time, an RCON timeout still
 // waiting for the file, one never sent failing at once. The listing, pruning and the sweep at `start` are
 // `saves-folder.test.ts`'s; a restore and `keep` `saves-copy.test.ts`'s; uploads `save-upload.test.ts`'s.
@@ -9,7 +9,7 @@ import { appendFile, lstat, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { RconNoAnswer, RconTimeout } from '../src/rcon.ts';
-import { SAVE_EVERY_MS, Saves, stamp } from '../src/saves.ts';
+import { SAVE_EVERY_MS, SAVE_RETRY_MS, Saves, stamp } from '../src/saves.ts';
 import { eventually } from './fake-hub.ts';
 import { savedAs } from './fake-rcon.ts';
 import { HOUR, T0, file, stopped, world } from './saves-world.ts';
@@ -66,6 +66,31 @@ test('the 6 h save only after play: due 6 h after the last named save, and only 
   fresh.s.played(true);
   assert.equal(fresh.commands.length, 1);
   await eventually(() => fresh.backups.length === 1, 2000);
+});
+
+test('a scheduled save that failed is tried again 10 minutes later, not 6 h: the count stays at the last named save', async (t) => {
+  let now = T0;
+  const w = await world(t, { now: () => now, waitMs: 100 });
+  await w.s.refresh();
+  w.s.played(true);
+  const write = w.write;
+  w.write = async () => {}; // the mod says ok, but no file comes
+  now = T0 + SAVE_EVERY_MS;
+  w.s.played(true);
+  await eventually(() => w.backups.length === 1, 2000, 'the failed save');
+  assert.equal(w.backups[0]!.ok, false);
+  w.write = write;
+  now += SAVE_RETRY_MS - 1;
+  w.s.played(false);
+  assert.equal(w.commands.length, 1, 'not before 10 minutes');
+  now += 1;
+  w.s.played(false); // someone played before the failed try: still due
+  assert.equal(w.commands.length, 2, 'tried again');
+  await eventually(() => w.backups.length === 2, 2000, 'the retry written');
+  assert.equal(w.backups[1]!.ok, true);
+  now += SAVE_RETRY_MS;
+  w.s.played(true);
+  assert.equal(w.commands.length, 2, 'a save that worked starts the 6 h count again');
 });
 
 test("a pre-update save keeps its version's dots: the command names the .zip, as Factorio makes a name's last . part its extension", async (t) => {

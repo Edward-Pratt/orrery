@@ -4,12 +4,14 @@
 // names carry (`20261031T120000Z`); `loadedMap`, the path the last `Loading map <path>: <n> bytes.` engine line of
 // `factorio-current.log` names (a mod's `log()` line can't match); `uploadedName`, what an upload is stored as
 // (`uploaded-<time>-<the file's name in [A-Za-z0-9_-], 40 at most, or save>.zip`), and `UPLOAD_SPARE` (512 MiB), the
-// room kept beside one. The constants (6 h, 20, 3, 5 s, 5 minutes) are not settings.
+// room kept beside one. The constants (6 h, 10 minutes, 20, 3, 5 s, 5 minutes) are not settings.
 import type { AgentMsg, Save, SaveKind } from '../../hub/src/types.ts';
 import type { UnitState } from './service.ts';
 
 /** A named save every 6 h, if anyone played since the last one. */
 export const SAVE_EVERY_MS = 6 * 60 * 60 * 1000;
+/** A scheduled save that failed (RCON down, the save refused or never written) is tried again 10 minutes later. */
+export const SAVE_RETRY_MS = 10 * 60 * 1000;
 /** The named saves kept (the newest; pre-update ones count), and the world files. */
 export const KEEP_NAMED = 20;
 export const KEEP_WORLD = 3;

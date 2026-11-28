@@ -8,21 +8,23 @@
 // and after its own changes) emits `saves` when the list changed. `save`: `/orrery-save orrery-<UTC time>.zip`
 // (`stamp`, `20261031T120000Z`), then waits until the file is written (`makeSave`), and emits `backup { ok, detail }`;
 // one at a time (a second does nothing). `played` (each RCON answer) makes one 6 h after the last named save (the
-// newest there, or the agent's start) once anyone played since. `preUpdate(from)`: a game update's
+// newest there, or the agent's start) once anyone played since; one that failed leaves that count as it was and
+// is tried again 10 minutes later (`SAVE_RETRY_MS`). `preUpdate(from)`: a game update's
 // `orrery-pre-update-<from>-<time>`, made and waited for like `save`'s but with no `backup` (the update's steps report
 // it), held until `release`. `prune` after each save and restore; `hold` keeps a name from it for a running update
 // until `release`. `start` first removes every partial file an exit left (`sweepPartials`), then lists. The constants
-// (6 h, 20, 3, 5 s, 5 minutes) are not settings.
+// (6 h, 10 minutes, 20, 3, 5 s, 5 minutes) are not settings.
 import { EventEmitter } from 'node:events';
 import { keepSave, restoreSave, type CopyCtx } from './saves-copy.ts';
 import { listSaves, makeSave, pruneSaves, sweepPartials } from './saves-folder.ts';
-import { SAVE_EVERY_MS, SAVE_WAIT_MS, STABLE_MS, mb, stamp, type BackupResult, type SavesMsg, type SavesOptions } from './saves-rules.ts';
+import { SAVE_EVERY_MS, SAVE_RETRY_MS, SAVE_WAIT_MS, STABLE_MS, mb, stamp, type BackupResult, type SavesMsg, type SavesOptions } from './saves-rules.ts';
 import { uploadCancel, uploadChunk, uploadDropAll, uploadEnd, uploadStart, type Upload, type UploadCtx } from './saves-upload.ts';
 
 export {
   KEEP_NAMED,
   KEEP_WORLD,
   SAVE_EVERY_MS,
+  SAVE_RETRY_MS,
   SAVE_WAIT_MS,
   STABLE_MS,
   UPLOAD_SPARE,
@@ -64,6 +66,7 @@ export class Saves extends EventEmitter<{ saves: [SavesMsg]; backup: [BackupResu
   #pushed: string | null = null;
   #failing = false;
   #lastSave: number | null = null;
+  #retryAt = 0; // after a failed save: no scheduled one before this
   #playedAt: number | null = null;
   #saving = false;
   #held = new Set<string>();
@@ -142,7 +145,7 @@ export class Saves extends EventEmitter<{ saves: [SavesMsg]; backup: [BackupResu
     const now = this.#o.now();
     if (online) this.#playedAt = now;
     const last = this.#lastSave;
-    if (last === null || this.#saving || this.#playedAt === null || this.#playedAt <= last || now - last < SAVE_EVERY_MS) return;
+    if (last === null || this.#saving || this.#playedAt === null || this.#playedAt <= last || now - last < SAVE_EVERY_MS || now < this.#retryAt) return;
     void this.save();
   }
 
@@ -155,6 +158,7 @@ export class Saves extends EventEmitter<{ saves: [SavesMsg]; backup: [BackupResu
     if (this.#saving) return console.log('[saves] a save is being made already: no second one');
     this.#saving = true;
     const at = this.#o.now();
+    const before = this.#lastSave;
     this.#lastSave = at;
     const name = `orrery-${stamp(at)}`;
     let result: BackupResult;
@@ -166,7 +170,12 @@ export class Saves extends EventEmitter<{ saves: [SavesMsg]; backup: [BackupResu
       this.#saving = false;
     }
     if (result.ok) console.log(`[saves] ${result.detail}`);
-    else console.error(`[saves] the save failed: ${result.detail}`);
+    else {
+      // No named save came: the 6 h count stays where it was, and the next try waits only SAVE_RETRY_MS.
+      this.#lastSave = before;
+      this.#retryAt = at + SAVE_RETRY_MS;
+      console.error(`[saves] the save failed: ${result.detail}`);
+    }
     this.emit('backup', result);
     if (result.ok) await this.prune();
     await this.refresh();

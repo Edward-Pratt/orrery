@@ -231,6 +231,14 @@ Discord notice.
 Then, in order: New world (stage B above), then off-site save copies (`docs/notes/factorio-save-copies.md`, to
 redesign against the transfer save uploads use).
 
+## Off-host copies — built (2026-11-28), not released
+
+Notes: `docs/notes/offhost-copies.md` (slate #190). Every hour the hub host copies its Backups, its database copies and
+`config.json` with restic to the copy target, an append-only rest-server on the owner's machine in the tailnet; the
+copy target prunes and checks them itself. The hub reads the job's status file, says in Discord's alerts channel when
+copies fail or are late, and shows the last copy in `/backup status`, the daily summary and a server's detail. A hub
+minor plus by-hand installs on both machines; the restore proof is a manual smoke. Factorio Saves come with #108.
+
 ## Status page — shipped (`hub-v2.21.0`, `web-v0.20.0`), live on `status.orrery.run`
 
 Notes: `docs/notes/public-status.md`. A public page on `status.orrery.run`, with no login, for players: each listed

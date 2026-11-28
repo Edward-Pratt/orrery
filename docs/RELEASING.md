@@ -27,6 +27,9 @@ place at the end of the server's countdown, and an Agent deploy (a row per Host)
 On an Agent's Host, an Agent deploy changes only the Agent's code: a release that changes `orrery-agent.service`,
 `orrery-agent-deploy@.service`, `60-orrery-agent.rules`, `factorio.container` or `deploy-agent.sh` still needs the
 friend to re-run `setup-agent-host.sh` from its tag, as do a new image (`--image`, `--refresh-image`) and `--memory-max`.
+Off-host copies are by hand too: the job runs `offhost-copy.sh` from the running release, so a hub deploy updates the
+script, but `orrery-offhost-copy.service` and `.timer`, restic on the host, and `setup-copy-target.sh` on the copy target
+are installed by hand (`docs/notes/offhost-copies.md`, "By hand, the owner").
 
 The hub's deploy installs with pnpm (`pnpm install --frozen-lockfile --prod` in `deploy-hub.sh`), so the hub's host needs
 pnpm at the version in `hub/package.json`'s `packageManager`, on the deploy unit's `PATH`: `sudo npm install -g

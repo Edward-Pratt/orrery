@@ -72,6 +72,8 @@ bash deploy/test-deploy.sh                # deploy-hub.sh and deploy-web.sh, wit
 bash deploy/test-add-server.sh            # with fake systemctl, runuser and SELinux tools; the config check is real
 bash deploy/test-setup-agent-host.sh      # the agent Host's setup, with fake dnf, podman, Quadlet, systemctl, curl and more (needs jq)
 bash deploy/test-deploy-agent.sh          # deploy-agent.sh, with fake curl, systemctl (playing the agent) and id
+bash deploy/test-offhost-copy.sh          # offhost-copy.sh, with a fake restic (needs jq)
+bash deploy/test-setup-copy-target.sh     # the copy target's setup, with fake pacman, curl, btrfs, useradd and systemctl
 bash .github/test-changes.sh              # which parts CI runs (.github/changes.sh)
 bash .github/test-release.sh              # the release script against a throwaway repo, mod-jars.sh, agent-tarball.sh, factorio-zip.sh, factorio-publish.sh and release-gate.sh (needs zip, unzip and jq)
 bash .github/test-check-file-length.sh    # the check below, in a throwaway repo
@@ -113,6 +115,11 @@ container). The friend's machine holds them; the owner never sees them. Setup al
 `/srv/factorio/config/server-settings.json` (kept on a re-run; its saved default in `/usr/local/lib/orrery/defaults/` is
 root-only) and shows it only in `/srv/factorio/first-boot.txt` (factorio's, mode 600), for the friend to share with the players;
 the owner sees it there too, as the friend sends that file.
+Off-host copies (`docs/notes/offhost-copies.md`): the root-only `/etc/orrery-offhost.env` on the hub host (`RESTIC_REPOSITORY`,
+`RESTIC_PASSWORD`, `RESTIC_REST_USERNAME`, `RESTIC_REST_PASSWORD`) is read by `orrery-offhost-copy.service` alone (`test-deploy.sh`
+checks that no other unit names it); the copy target's root-only `/etc/orrery-copies.env` holds the same repository password for
+its prune job, and `.htpasswd` the REST user's bcrypt hash. The repository password is kept off the hub host too (the owner's
+password manager), or a lost host's copies can't be read. Never in `config.json`, a URL or a command line.
 
 ## Issues and domain docs
 

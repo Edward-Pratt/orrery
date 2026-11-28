@@ -1,6 +1,6 @@
 // The Backups' wiring, for `startHub`: `watchBackups` builds `Stats` before the `BackupWatcher`, armed for each server
-// with a Backup source (an Agent's with `played`); `buildRestores`, called once `Services` is built, builds `Restores`,
-// with systemd and a `RestoreSource` for any server (an Agent's, or a folder's with the injected `restore`).
+// with a Backup source (each one's due only after play: `played`; an Agent's also `waitsForFirst`); `buildRestores`,
+// called once `Services` is built, builds `Restores`, with systemd and a `RestoreSource` for any server (an Agent's, or a folder's with the injected `restore`).
 // `Restores`' `deploying(id)`: a hub deploy, or the server's Agent's (`agentBusy`); its `updating` adds a game settings
 // save to `updating`'s kinds; deploys, game settings and packs are read from `Late` when called.
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Tests deploy-hub.sh and deploy-web.sh against a throwaway git repo as the remote, with fake systemctl, pnpm, id and gh.
+# Tests deploy-hub.sh and deploy-web.sh against a throwaway git repo as the remote, with fake systemctl, pnpm, id and gh,
+# and the flip's ln and mv failed on cue (test-flip-fakes.sh).
 #   bash deploy/test-deploy.sh
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -42,6 +43,8 @@ if [[ -e $R/deploy-status.json ]]; then touch "$F/gh-saw-old-status"; fi
 cp "$F/web.tar.gz" "$9/$7"
 EOF
 chmod +x "$T/bin/"*
+. "$HERE/test-flip-fakes.sh"
+flip_fakes "$T/bin"
 # Every other command on PATH, linked one by one leaving out pnpm, for the case of a host without it.
 mkdir "$T/sys"
 IFS=: read -ra dirs <<< "$PATH"
@@ -121,6 +124,14 @@ check 'redeploys a release still on disk from a fresh clone' 'echo junk > "$R/re
   current hub-v1.0.2 && status hub-v1.0.2 hub-v1.0.4 ok && [[ ! -e $R/releases/hub-v1.0.2/junk ]]'
 check 'refuses the release already running' '! deploy hub-v1.0.2 && current hub-v1.0.2'
 check 'the status log is the excerpt of what happened' 'node -e "process.exit(JSON.parse(require(\"fs\").readFileSync(\"$R/deploy-status.json\")).log.includes(\"current -> releases/hub-v1.0.2\") ? 0 : 1)"'
+pids 500
+check 'a flip that cannot link fails before any restart, the old release left running' '! FAIL_LN=releases/hub-v1.0.3 deploy hub-v1.0.3 &&
+  grep -q "couldn'\''t point current at releases/hub-v1.0.3: hub-v1.0.2 still runs" "$T/out" && current hub-v1.0.2 &&
+  status hub-v1.0.3 hub-v1.0.2 failed && [[ ! -s $F/calls && ! -e $R/current.new ]]'
+pids 100 101 200
+check 'a rollback flip that cannot rename writes failed, leaving the new release in place' '! FAIL_MV=releases/hub-v1.0.2 deploy hub-v1.0.4 &&
+  grep -q "couldn'\''t point current back at hub-v1.0.2" "$T/out" && current hub-v1.0.4 && status hub-v1.0.4 hub-v1.0.2 failed &&
+  [[ $(cat "$F/calls") == "restart orrery-hub.service releases/hub-v1.0.4" && ! -e $R/current.new ]]'
 
 # The dashboard: deploy-web.sh runs install-web.sh from its own directory, fetching through the fake gh.
 W=$T/www/orrery

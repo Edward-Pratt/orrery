@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests deploy-agent.sh with a fake curl serving release fixtures, a fake systemctl whose restart plays the agent
-# (writing the connected file, or not), and a fake id.
+# (writing the connected file, or not), a fake id, and the flip's ln and mv failed on cue (test-flip-fakes.sh).
 #   bash deploy/test-deploy-agent.sh
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -58,6 +58,8 @@ cat > "$T/bin/id" << 'EOF'
 echo "${FAKE_UID:-1000}"
 EOF
 chmod +x "$T/bin/"*
+. "$HERE/test-flip-fakes.sh"
+flip_fakes "$T/bin" # the flip's ln and mv, failed on cue
 
 # Releases as release.yml makes them: agent/ tarred from inside, the .sha256 naming the bare file.
 publish() { # <tag> [tar options...]: tars $B/<tag> into $X/<tag> with its .sha256
@@ -68,7 +70,7 @@ publish() { # <tag> [tar options...]: tars $B/<tag> into $X/<tag> with its .sha2
   (cd "$X/$t" && sha256sum "orrery-$t.tar.gz" > "orrery-$t.tar.gz.sha256")
 }
 tree() { mkdir -p "$B/$1/src"; echo "// $1" > "$B/$1/src/index.ts"; echo '{"name":"orrery-agent"}' > "$B/$1/package.json"; }
-for v in 1 2 3 4 5 6 7 8; do tree "agent-v1.0.$v"; publish "agent-v1.0.$v"; done
+for v in 1 2 3 4 5 6 7 8 9 10; do tree "agent-v1.0.$v"; publish "agent-v1.0.$v"; done
 tree agent-v2.0.1; publish agent-v2.0.1; echo '0000000000000000000000000000000000000000000000000000000000000000  orrery-agent-v2.0.1.tar.gz' > "$X/agent-v2.0.1/orrery-agent-v2.0.1.tar.gz.sha256"
 tree agent-v2.0.2; publish agent-v2.0.2; echo 'not a sum' > "$X/agent-v2.0.2/orrery-agent-v2.0.2.tar.gz.sha256"
 tree agent-v2.0.3; ln -s "$T/outside" "$B/agent-v2.0.3/src/out"; echo pwned > "$B/agent-v2.0.3/pwn"
@@ -181,6 +183,14 @@ check 'only restarts orrery-agent.service' '! grep -q refused "$F/calls"'
 check 'downloads only from the public release, with no token or header, stopping a stalled or oversized transfer' '[[ -s $F/curl && -s $T/all ]] &&
   ! grep -qvE "^curl -q -fsSL --proto =https --proto-redir =https --retry 2 --connect-timeout 30 --speed-limit 1 --speed-time 60 --max-filesize 67108864 (-o [^ ]+ )?https://github.com/Edward-Pratt/orrery/releases/download/agent-v[0-9.]+/orrery-agent-v[0-9.]+\.tar\.gz(\.sha256)?$" "$F/curl" &&
   ! grep -qF "$GITHUB_TOKEN" "$F/curl" "$T/all" "$R/deploy-status.json"'
+agent ok
+check 'a flip that cannot rename fails before any restart, the old agent left running' '! FAIL_MV=releases/agent-v1.0.9 deploy agent-v1.0.9 &&
+  says "couldn'\''t point current at releases/agent-v1.0.9: agent-v1.0.5 still runs" && current agent-v1.0.5 &&
+  status agent-v1.0.9 agent-v1.0.5 failed && [[ ! -s $F/calls && ! -e $R/current.new ]]'
+agent none
+check 'a rollback flip that cannot link writes failed, leaving the new release in place' '! FAIL_LN=releases/agent-v1.0.5 deploy agent-v1.0.10 &&
+  says "couldn'\''t point current back at agent-v1.0.5" && current agent-v1.0.10 && status agent-v1.0.10 agent-v1.0.5 failed &&
+  restarts agent-v1.0.10 && [[ ! -e $R/current.new ]]'
 # Last, so the checks above see the state they always did: no clock is compared, so a clock that stepped back while the
 # agent restarted (its connected file's time from before the restart) still counts.
 readlink "$R/current" > "$T/before-back"

@@ -97,7 +97,8 @@ class SettingsViewModel(private val api: HubApi, private val deps: PushDeps) : V
             state.value = PushState.Failed("Can't reach the hub: check the connection and try again")
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            state.value = PushState.Failed("This phone has no push token yet: try again in a moment") // FCM's own failure
+            // FCM's own failure: its words (SERVICE_NOT_AVAILABLE, FIS_AUTH_ERROR, …) say why, and hold no secret.
+            state.value = PushState.Failed("Firebase gave no push token: ${e.message ?: e.javaClass.simpleName}")
         }
     }
 }

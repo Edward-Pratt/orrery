@@ -108,6 +108,10 @@ _Avoid_: savegame, map file, snapshot
 Putting one backup back for a stopped server. A Minecraft server's world is replaced with the backup's contents; a factorio server gets a new copy of the save, which its next start loads, so nothing is overwritten.
 _Avoid_: rollback
 
+**One at a time**:
+Servers that share a host's memory (`oneAtATime`, a group in their config): the hub starts one only while every other of its group is down, and refuses otherwise, naming the one that runs.
+_Avoid_: exclusive, mutex
+
 **Pre-restore world**:
 The world folder a restore moved aside, kept until someone deletes it by hand.
 _Avoid_: old world, backup (it is not one)
@@ -123,7 +127,7 @@ _Avoid_: backup server, remote
 ### Packs
 
 **Pack**:
-The versioned base content a server runs: a modpack release (GTNH 2.7.4) or plain Minecraft. Not always GTNH. Each pack version is for one Minecraft version and loader (1.7.10 Forge), which decides the Mod build a server needs.
+The versioned base content a server runs: a modpack release (GTNH 2.7.4) or plain Minecraft. Not always GTNH. Each pack version is for one Minecraft version and loader (1.7.10 Forge, 1.18.2 Fabric), which decides the Mod build a server needs.
 _Avoid_: modpack (for the general term), instance
 
 **Extra**:

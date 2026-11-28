@@ -13,7 +13,7 @@ waits for main's CI run on the tagged commit and refuses the release if there is
 jobs make that part's asset beside it; then it creates the GitHub release. The whole of main's run counts, the hub's
 Node 26 leg too. A tag whose main run failed, a flaky test say, gets no release: re-run main's failed jobs, then re-run
 the Release run, whose gate asks again (the tag stays). Its notes are
-that part's commits (`.github/notes.sh`); for the mod it attaches one jar per Minecraft target, `orrery-<mc>-<version>.jar` (`.github/mod-jars.sh`, tested by `test-release.sh`), for the dashboard its build as `orrery-web-vX.Y.Z.tar.gz`
+that part's commits (`.github/notes.sh`); for the mod it attaches one jar per Minecraft target, `orrery-<mc>-<version>.jar`: `mod/`'s 1.7.10 and `mod-fabric/`'s 1.18.2, of one version (`.github/mod-jars.sh`, tested by `test-release.sh`), for the dashboard its build as `orrery-web-vX.Y.Z.tar.gz`
 (the server never builds Angular; `web-v0.x` until the dashboard is finished), for the agent `agent/` without its tests,
 its `package.json` carrying the tag's version (`.github/agent-tarball.sh`, tested by `test-release.sh`), as
 `orrery-agent-vX.Y.Z.tar.gz` plus its `.sha256`, and for the Factorio mod `orrery_<version>.zip`

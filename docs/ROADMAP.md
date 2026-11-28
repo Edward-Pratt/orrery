@@ -239,6 +239,16 @@ copy target prunes and checks them itself. The hub reads the job's status file, 
 copies fail or are late, and shows the last copy in `/backup status`, the daily summary and a server's detail. A hub
 minor plus by-hand installs on both machines; the restore proof is a manual smoke. Factorio Saves come with #108.
 
+## Create: Astral: Fabric 1.18.2 packs and the Fabric Mod — built (2026-11-28), not released
+
+Notes: `docs/notes/fabric-astral.md`. The owner's next priority: run Create: Astral, a Fabric 1.18.2 pack, on the hub
+host one at a time with GTNH. The library and New server take Fabric packs (loader and version from Fabric API in
+`mods/`; `while [ true ]` loops taken out); `mod-fabric/` is the Mod for Fabric 1.18.2 (chat, join and leave, deaths,
+advancements, status, `/cmd`, `/discord link`; no per-dimension TPS or quests), released with `mod/`'s as one
+`mod-v*`; Backups are the pack's FTB Backups 2, whose names the hub and `restore-backup.sh` now take; a Backup is
+overdue only after play on every server; `oneAtATime` makes the hub refuse to start a server while another of its
+group is up. Hub minor and Mod minor, no protocol or dashboard change; the by-hand install and smoke are in the note.
+
 ## Status page — shipped (`hub-v2.21.0`, `web-v0.20.0`), live on `status.orrery.run`
 
 Notes: `docs/notes/public-status.md`. A public page on `status.orrery.run`, with no login, for players: each listed

@@ -5,6 +5,7 @@ A hub for everything its owner runs or ships (game servers first); today a Disco
 
 - `hub/` — Node/TypeScript Discord bot and the "brain". See `hub/CLAUDE.md`.
 - `mod/` — server-side Forge 1.7.10 mod, a thin adapter. See `mod/CLAUDE.md`.
+- `mod-fabric/` — the same Mod for Fabric 1.18.2 (Create: Astral), sharing `mod/`'s connection classes. See `mod-fabric/CLAUDE.md`.
 - `agent/` — Node/TypeScript service on a remote Host that dials out to the hub and runs that Host's Factorio server. See `agent/CLAUDE.md`.
 - `web/` — the dashboard, an Angular app talking only to the hub's HTTP API. See `web/CLAUDE.md`.
 - `factorio/` — the Factorio mod `orrery`, control-only Lua, published on the mod portal. See `factorio/CLAUDE.md`.
@@ -18,7 +19,7 @@ A hub for everything its owner runs or ships (game servers first); today a Disco
 - `docs/ROADMAP.md` — planned releases, linking each to its notes (older ones to their spec issue); update it when a
   release ships or scope moves.
 
-Nothing builds at the root: run pnpm in `hub/`, `web/` and `agent/` (each pins its version in `packageManager`), Gradle in `mod/`.
+Nothing builds at the root: run pnpm in `hub/`, `web/` and `agent/` (each pins its version in `packageManager`), Gradle in `mod/` and `mod-fabric/`.
 
 ## Architecture rules
 
@@ -48,7 +49,7 @@ Nothing builds at the root: run pnpm in `hub/`, `web/` and `agent/` (each pins i
 
 Protocol lives in four places that must change together:
 1. `hub/src/protocol.ts` (`SCHEMAS` validation; the message types are in `hub/src/types.ts`),
-2. the mod (`HubClient.java` hello, `GameEvents.java` messages) and the Agent (`agent/src`: it imports the hub's types
+2. the mods (`HubClient.java` hello, shared by both builds; `GameEvents.java` and `mod-fabric`'s `FabricEvents.java` messages) and the Agent (`agent/src`: it imports the hub's types
    with `import type` only, and `wire.ts` keeps copies of `PROTOCOL_VERSION`, `LIMITS` and `NODE_RELEASE` that
    `agent/test/wire.test.ts` checks against `protocol.ts`),
 3. for game-connection messages the Factorio mod produces, `factorio/control.lua` and its UDP table in
@@ -64,6 +65,7 @@ raise `MIN_PROTOCOL` only one release after a bump.
 ```bash
 cd hub && pnpm test && pnpm run typecheck && pnpm lint
 cd mod && ./gradlew spotlessApply build   # runs JUnit tests too
+cd mod-fabric && ./gradlew build          # the Fabric 1.18.2 Mod (needs a JDK 21 for its toolchain); JUnit too
 cd web && pnpm test && pnpm run build && pnpm lint # the build also type-checks against the hub's API types
 cd agent && pnpm test && pnpm run typecheck && pnpm lint # the typecheck and lint also cover the hub's types it imports
 bash deploy/test-restore-backup.sh        # needs zip and unzip

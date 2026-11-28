@@ -6,6 +6,7 @@
 
 import type { Agents } from './agents/agents.ts';
 import { BackupWatcher } from './backups/backups.ts';
+import { OffhostCopy } from './backups/offhost.ts';
 import { agentRestore, folderRestore, Restores, type RestoreSource } from './backups/restore.ts';
 import type { Config } from './config.ts';
 import type { Db } from './stats/db.ts';
@@ -15,10 +16,16 @@ import { Stats } from './stats/stats.ts';
 import type { Late, Updating } from './start-core.ts';
 import type { HubDeps } from './start.ts';
 
-/** Builds `Stats` (each server's Backup source) and the `BackupWatcher`, with a watchdog for each server that has one. */
+/**
+ * Builds `Stats` (each server's Backup source), the `BackupWatcher`, with a watchdog for each server that has one, and,
+ * with `integrations.host.offhostCopy`, the `OffhostCopy` whose state `Stats` adds to folder Backups' answers
+ * (`startHub` starts it once the frontend hears notices).
+ */
 export function watchBackups(config: Config, hub: ServerHub, db: Db, agents: Agents | undefined, agentOf: Map<string, string>) {
+  const host = config.integrations.host;
+  const offhost = host?.offhostCopy && new OffhostCopy(hub, host.id, host.offhostCopy);
   // Before anything that reads Backups: each server's Backup source (its folder, or its Agent's saves) is Stats'.
-  const stats = new Stats(hub, db, config.servers, agents);
+  const stats = new Stats(hub, db, config.servers, agents, offhost || undefined);
   const backups = new BackupWatcher(
     hub,
     (serverId) => stats.backupSource(serverId)?.list() ?? Promise.resolve([]),
@@ -30,7 +37,7 @@ export function watchBackups(config: Config, hub: ServerHub, db: Db, agents: Age
     const played = agentOf.has(s.id) ? (since: number) => db.sessionsSince(s.id, since).length > 0 : undefined;
     backups.watchdog(s.id, { maxAgeHours: s.backupMaxAgeHours, minFreeGB: s.backupMinFreeGB, played });
   }
-  return { stats, backups };
+  return { stats, backups, offhost: offhost || undefined };
 }
 
 type RestoresParts = {

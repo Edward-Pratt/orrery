@@ -2,13 +2,13 @@
 // `minecraft`, lag 15 TPS (50 UPS for factorio)/2 min, quests `batched`, 10 GB free, 7-day web sessions, web's guild
 // and admin role from `discord`) and the Backup folder derived (`backupDir`, else `<dir>/backups`), after
 // `validateConfig` (`config-validate.ts`) finds no problem. The per-server defaults, a Host's limits and production's
-// deploy targets are in `config-defaults.ts`; `loadConfig` itself defaults `newerAfterDays` and a Host's
-// `mounts`, and `resolveWeb` (`web/web-config.ts`) the web ones. The shape and its types are in `config-types.ts`. Every caller imports from here: it re-exports the types,
+// deploy targets are in `config-defaults.ts`; `loadConfig` itself defaults `newerAfterDays`, a Host's
+// `mounts` and its `offhostCopy.maxAgeHours`, and `resolveWeb` (`web/web-config.ts`) the web ones. The shape and its types are in `config-types.ts`. Every caller imports from here: it re-exports the types,
 // `PRODUCTION_DEPLOYS` and `validateConfig`. Used by startup and `check-config`. Hub core.
 
 import { readFileSync } from 'node:fs';
-import { HOST_LIMITS, PRODUCTION_DEPLOYS, resolve } from './config-defaults.ts';
-import type { Config, HostIntegration, HostLimits, ServerEntry } from './config-types.ts';
+import { HOST_LIMITS, OFFHOST_MAX_AGE_HOURS, PRODUCTION_DEPLOYS, resolve } from './config-defaults.ts';
+import type { Config, HostIntegration, HostLimits, OffhostCopyConfig, ServerEntry } from './config-types.ts';
 import { validateConfig } from './config-validate.ts';
 import { resolveWeb } from './web/web-config.ts';
 
@@ -23,6 +23,7 @@ export type {
   HostIntegration,
   HostLimits,
   MinecraftIntegration,
+  OffhostCopyConfig,
   ServerSettings,
   ServiceConfig,
   WebIntegration,
@@ -52,7 +53,12 @@ export function loadConfig(path: string): Config {
       deploys: { ...PRODUCTION_DEPLOYS, ...github.deploys },
     };
   }
-  if (host) integrations.host = { mounts: ['/'], ...HOST_LIMITS, ...(host as Partial<HostIntegration> & { id: string }) };
+  if (host) {
+    const given = host as Partial<HostIntegration> & { id: string };
+    integrations.host = { mounts: ['/'], ...HOST_LIMITS, ...given };
+    const copy = given.offhostCopy as Partial<OffhostCopyConfig> | undefined;
+    if (copy) integrations.host.offhostCopy = { status: copy.status!, maxAgeHours: copy.maxAgeHours ?? OFFHOST_MAX_AGE_HOURS }; // validated
+  }
   if (agents) {
     integrations.agents = {
       ...agents,

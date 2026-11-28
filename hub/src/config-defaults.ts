@@ -20,6 +20,9 @@ export const PRODUCTION_DEPLOYS: DeployTargets = {
 /** A Host's warning limits when its config leaves them out. */
 export const HOST_LIMITS: HostLimits = { memoryMaxPercent: 90, memoryMinutes: 5, diskMinFreeGB: 10 };
 
+/** Hours after the last good Off-host copy before it is late: a day and a bit, as the copy target may sleep. */
+export const OFFHOST_MAX_AGE_HOURS = 26;
+
 /** The default `lagTps` per game. */
 const LAG_TPS: Record<Game, number> = { minecraft: 15, factorio: 50 };
 

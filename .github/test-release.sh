@@ -8,8 +8,8 @@ trap 'rm -rf "$T"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 
-# Origin: hub-v1.2.3 and hub-v1.10.0 (sort -V, not lexical), mod-v0.4.0 on HEAD, then a hub, a web, an agent and a
-# factorio commit.
+# Origin: hub-v1.2.3 and hub-v1.10.0 (sort -V, not lexical), mod-v0.4.0 on HEAD, then a hub, a web, an agent, a
+# factorio and an android commit.
 git init -q --bare -b main "$T/origin.git"
 git clone -q "$T/origin.git" "$T/c" 2> /dev/null # empty repository warning
 cd "$T/c"
@@ -21,6 +21,7 @@ commit hub/a 'feat: hub three'
 commit web/a 'feat: web one'
 commit agent/a 'feat: agent one'
 commit factorio/a 'feat: factorio one'
+commit android/a 'feat: android one'
 git push -q origin main --tags
 git branch local-only
 remote() { git ls-remote "$T/origin.git" | sort; }
@@ -46,7 +47,8 @@ check 'any answer but y pushes nothing' \
 check 'first release of a part bumps from 0.0.0' '! release web minor <<< n && says "(none) → web-v0.1.0" && says "feat: web one"'
 check 'the agent and the Factorio mod are parts too' \
   '! release agent minor <<< n && says "(none) → agent-v0.1.0" && says "feat: agent one" && ! says "factorio one" &&
-   ! release factorio patch <<< n && says "(none) → factorio-v0.0.1" && says "feat: factorio one"'
+   ! release factorio patch <<< n && says "(none) → factorio-v0.0.1" && says "feat: factorio one" &&
+   ! release android minor <<< n && says "(none) → android-v0.1.0" && says "feat: android one" && ! says "factorio one"'
 check 'refuses with nothing new for the part' '! release mod patch && says "nothing to release" && nothing_pushed'
 mkdir -p mod-fabric && commit mod-fabric/a 'feat: fabric one'
 check 'counts mod-fabric/ as the Mod'"'"'s: its two builds release as one' \
@@ -212,6 +214,19 @@ cp "$ZIP" "$T/fdist/orrery_1.2.4.zip"
 check 'the zip must be orrery_X.Y.Z.zip holding that version' \
   '! portal known "$T/fdist/orrery_1.2.4.zip" && says "doesn'\''t name orrery 1.2.4" && [[ $(calls) == 0 ]] &&
    ! portal known "$T/fdist" && ! portal known "$T/fdist/missing.zip" && [[ $(calls) == 0 ]]'
+# The App's release: its versionCode from the version, and the one signed APK named for the release.
+code() { bash "$HERE/android-version.sh" "$1" > "$T/out" 2>&1; }
+check 'the App'"'"'s versionCode is major * 10000 + minor * 100 + patch' 'code 1.2.3 && says 10203 && code 0.1.0 && says 100 && code 999.99.99 && says 9999999'
+check 'a version whose code would collide or overflow is refused' '! code 1.100.0 && ! code 1.0.100 && ! code 1000.0.0 && ! code 1.2 && ! code 01.2.3 && says "want X.Y.Z"'
+apk() { bash "$HERE/android-apk.sh" "$T/apk" 1.2.3 "$T/adist" > "$T/out" 2>&1; }
+mkdir -p "$T/apk"
+check 'the App'"'"'s release needs a built APK' '! apk && says "want one APK"'
+echo unsigned > "$T/apk/app-release-unsigned.apk"
+check 'an unsigned APK is refused: the release key was missing' '! apk && says "is unsigned" && [[ ! -e $T/adist ]]'
+rm "$T/apk/app-release-unsigned.apk"; echo signed > "$T/apk/app-release.apk"; echo other > "$T/apk/other.apk"
+check 'the App'"'"'s release takes only one APK' '! apk && says "found 2"'
+rm "$T/apk/other.apk"
+check 'the signed APK is named for the release' 'apk && [[ $(ls "$T/adist") == orrery-android-v1.2.3.apk && $(cat "$T/adist/orrery-android-v1.2.3.apk") == signed ]]'
 # The release gate: release-gate.sh against a fake gh (on PATH for these runs only) that plays the Actions API. $G/run
 # is the newest CI run's "id status conclusion" (empty: none), $G/ends how a watched run ends; $G/calls keeps each call.
 G=$T/gate

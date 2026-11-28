@@ -3,14 +3,16 @@
 # runs. Prints GITHUB_OUTPUT lines. A release tag doesn't run CI: release.yml trusts main's run (release-gate.sh).
 #   git diff --name-only BASE...HEAD | bash .github/changes.sh
 set -euo pipefail
-hub=false mod=false web=false deploy=false agent=false factorio=false
+hub=false mod=false web=false deploy=false agent=false factorio=false android=false
 
 if [[ ${1:-} == unknown ]]; then
-  hub=true mod=true web=true deploy=true agent=true factorio=true
+  hub=true mod=true web=true deploy=true agent=true factorio=true android=true
 else
   while IFS= read -r f; do
     case $f in
-      .github/*) hub=true mod=true web=true deploy=true agent=true factorio=true ;;
+      .github/*) hub=true mod=true web=true deploy=true agent=true factorio=true android=true ;;
+      # The App's tests decode the hub's API contract sample (docs/notes/android-app.md).
+      hub/test/fixtures/api-samples.json) hub=true android=true ;;
       # The web build type-checks against api.ts, types.ts and what they import, and the agent imports types.ts.
       # test-changes.sh checks this against the live tree: an import added there without a line here fails it.
       hub/src/api.ts | hub/src/types.ts) hub=true web=true agent=true ;;
@@ -29,8 +31,9 @@ else
       agent/*) agent=true ;;
       factorio/*) factorio=true ;;
       deploy/*) deploy=true ;;
+      android/*) android=true ;;
     esac
   done
 fi
 
-printf 'hub=%s\nmod=%s\nweb=%s\ndeploy=%s\nagent=%s\nfactorio=%s\n' "$hub" "$mod" "$web" "$deploy" "$agent" "$factorio"
+printf 'hub=%s\nmod=%s\nweb=%s\ndeploy=%s\nagent=%s\nfactorio=%s\nandroid=%s\n' "$hub" "$mod" "$web" "$deploy" "$agent" "$factorio" "$android"

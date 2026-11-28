@@ -14,7 +14,7 @@ lines_at_base() { git show "$base:$1" 2>/dev/null | wc -l || echo 0; }
 while IFS=$'\t' read -r status old new; do
   file=${new:-$old}
   case "$file" in
-    *.rs | *.sh | *.py | *.ts | *.js | *.luau | *.lua | *.java | *.c | *.h | *.html | *.css) ;;
+    *.rs | *.sh | *.py | *.ts | *.js | *.luau | *.lua | *.java | *.kt | *.kts | *.c | *.h | *.html | *.css) ;;
     *) continue ;;
   esac
   [ -f "$file" ] || continue

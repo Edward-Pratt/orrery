@@ -60,7 +60,13 @@ field() { jq -c "$1" "$S"; }
 run ok
 check 'ok: exits 0 and writes ok with the summary' '[[ $(cat "$T/code") == 0 && $(field .outcome) == "\"ok\"" &&
   $(field .snapshot) == "\"a1b2c3d4\"" && $(field .added) == 123456 && $(field .total) == 4500000000 ]]'
-check 'ok: started and finished are epoch ms, in order' '(($(field .started) > 1700000000000 && $(field .finished) >= $(field .started)))'
+# Wall-clock times: a runner's clock may step between the two, so only "close", not "in order" (CI failed on that).
+times_ok() {
+  local s f
+  s=$(field .started) f=$(field .finished)
+  ((s > 1700000000000 && f > 1700000000000 && f - s > -60000 && f - s < 60000)) || { echo "     started $s, finished $f"; return 1; }
+}
+check 'ok: started and finished are epoch ms, within a minute of each other' times_ok
 check 'the status file is mode 600 and no temp file is left' '[[ $(stat -c %a "$S") == 600 && -z $(find "$R" -name ".offhost-copy.json.*") ]]'
 check 'restic gets json, the host, the tag and exactly the paths' \
   '[[ $(tail -n 1 "$F/restic") == "backup --json --host orrery-hub --tag orrery --exclude-caches $T/backups $T/db" ]]'

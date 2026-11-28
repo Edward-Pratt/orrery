@@ -211,7 +211,7 @@ worst case of about 50 s (its `systemctl` checks, 20 s of live commands and the 
 | `update` | `id`, `factorio` (`{ version, url, sha256 }`), `mods` (`{ name, version, sha1, url }[]`) | checks it and starts the update: `reply` means it passed the Agent's checks and started; the hashes are checked during `prepare` (a mismatch fails it); its steps follow as `updateStep` with this `id` | — |
 | `updateResume` | `id` | the update running continues after the hub's stop (the unit is inactive) | — |
 | `updateCancel` | `id` | the update running is cancelled, only before the swap | — |
-| `deploy` | `id`, `tag` (`agent-vX.Y.Z`) | starts its own deploy unit for that release: `reply` means started | — |
+| `deploy` | `id`, `tag` (`agent-vX.Y.Z`) | starts its own deploy unit for that release: `reply` means started. Refused while a game update, a game settings save, a restore or a save upload runs (its restart would cut them short) | — |
 | `settingsSet` | `id`, `settings` (every key of "Game settings" but `game_password_set`), optional `game_password` (string or null), `admins` (string[]) | writes the game settings and applies what it can at once (see "Game settings") | `{ applied: string[], pending: string[] }` |
 | `saveUploadStart` | `id`, `upload` (32 hex: the hub's upload id), `name` (the file's name), `size`, `sha256` (64 hex) | opens `saves/.upload-<upload>.zip.partial`, refused while another upload or a game update runs, or with less than the size and 512 MiB free | — |
 | `saveChunk` | `id`, `upload`, `offset`, `data` (base64) | writes the piece at `offset`, which must be the bytes received so far, never past `size`. The hub sends one at a time, each after the last's reply | — |

@@ -12,7 +12,7 @@
 // is tried again 10 minutes later (`SAVE_RETRY_MS`). `preUpdate(from)`: a game update's
 // `orrery-pre-update-<from>-<time>`, made and waited for like `save`'s but with no `backup` (the update's steps report
 // it), held until `release`. `prune` after each save and restore; `hold` keeps a name from it for a running update
-// until `release`. `start` first removes every partial file an exit left (`sweepPartials`), then lists. The constants
+// until `release`. `busy` names a restore copying or an upload open, which a deploy waits for. `start` first removes every partial file an exit left (`sweepPartials`), then lists. The constants
 // (6 h, 10 minutes, 20, 3, 5 s, 5 minutes) are not settings.
 import { EventEmitter } from 'node:events';
 import { keepSave, restoreSave, type CopyCtx } from './saves-copy.ts';
@@ -71,6 +71,7 @@ export class Saves extends EventEmitter<{ saves: [SavesMsg]; backup: [BackupResu
   #saving = false;
   #held = new Set<string>();
   #uploads = new Map<string, Upload>();
+  #restoring = 0; // restores copying now
   /** What the copy and upload flows read of this, live. */
   #ctx: CopyCtx & UploadCtx;
 
@@ -207,7 +208,14 @@ export class Saves extends EventEmitter<{ saves: [SavesMsg]; backup: [BackupResu
 
   /** Copies the listed save `name` to `restored-<time>-<name>`, which the next start loads (`restoreSave`). */
   restore(name: string): Promise<void> {
-    return restoreSave(this.#ctx, name);
+    this.#restoring++; // before the first await: a deploy checking `busy` right after sees it
+    return restoreSave(this.#ctx, name).finally(() => this.#restoring--);
+  }
+
+  /** What a deploy, whose restart of the agent would cut it short, must wait for: a restore copying, or an open upload. */
+  get busy(): string | null {
+    if (this.#restoring > 0) return 'a restore is running';
+    return this.#uploads.size > 0 ? 'a save is being uploaded' : null;
   }
 
   /** A game update's held copy of the listed save `name` for its rollback; resolves with its name (`keepSave`). */

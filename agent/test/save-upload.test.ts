@@ -185,9 +185,11 @@ test('a piece out of order, past the size, or with no start is refused; a damage
 test('a cancel removes the partial file, and an upload with too little room is refused before a byte', async (t) => {
   const { dir, saves } = await folder(t);
   await saves.uploadStart(ID, 'w.zip', 10, 'f'.repeat(64));
+  assert.equal(saves.busy, 'a save is being uploaded', 'a deploy waits for an open upload');
   await saves.uploadChunk(ID, 0, Buffer.alloc(4));
   await saves.uploadCancel(ID);
   assert.deepEqual(await readdir(dir), []);
+  assert.equal(saves.busy, null);
   await saves.uploadCancel(ID); // nothing to drop is fine
   await assert.rejects(saves.uploadStart(ID, 'huge.zip', Number.MAX_SAFE_INTEGER - UPLOAD_SPARE, 'f'.repeat(64)), /not enough space/);
   assert.deepEqual(await readdir(dir), []);

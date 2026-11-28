@@ -1,0 +1,592 @@
+{
+  "me": [
+    {
+      "id": "u1",
+      "username": "alex",
+      "owner": true,
+      "permissions": [
+        {
+          "permission": "servers.control",
+          "servers": null
+        }
+      ]
+    },
+    {
+      "id": "u2",
+      "username": "vic",
+      "owner": false,
+      "permissions": [
+        {
+          "permission": "servers.control",
+          "servers": [
+            "gtnh"
+          ]
+        }
+      ]
+    }
+  ],
+  "appSession": {
+    "token": "Zm9vYmFyYmF6cXV4cXV1eGNvcmdlZ3JhdWx0Z2FycGx5"
+  },
+  "appDevice": [
+    {
+      "push": true
+    },
+    {
+      "push": false
+    }
+  ],
+  "integrations": {
+    "minecraft": true,
+    "discord": true,
+    "web": true,
+    "checks": true,
+    "host": true,
+    "systemd": true,
+    "github": true,
+    "agents": true,
+    "library": true,
+    "newServer": true
+  },
+  "servers": [
+    {
+      "id": "gtnh",
+      "name": "GT: New Horizons",
+      "game": "minecraft",
+      "rate": {
+        "label": "TPS",
+        "max": 20
+      },
+      "online": true,
+      "hung": false,
+      "paused": false,
+      "tps": 19.8,
+      "players": [
+        "alex",
+        "sam"
+      ],
+      "uptimeDay": 0.98,
+      "restart": null,
+      "lagging": false,
+      "service": {
+        "id": "gtnh",
+        "state": "active"
+      },
+      "features": {
+        "chat": true,
+        "tps": true,
+        "quests": true,
+        "console": true,
+        "update": false,
+        "settings": false,
+        "upload": false
+      },
+      "packUpdate": {
+        "running": false,
+        "rolledBack": null
+      }
+    },
+    {
+      "id": "astral",
+      "name": "Create: Astral",
+      "game": "minecraft",
+      "rate": {
+        "label": "TPS",
+        "max": 20
+      },
+      "online": false,
+      "hung": false,
+      "paused": false,
+      "tps": null,
+      "players": [],
+      "uptimeDay": null,
+      "restart": null,
+      "lagging": false,
+      "service": {
+        "id": "astral",
+        "state": "inactive"
+      },
+      "features": {
+        "chat": true,
+        "tps": true,
+        "quests": true,
+        "console": true,
+        "update": false,
+        "settings": false,
+        "upload": false
+      },
+      "packUpdate": null
+    },
+    {
+      "id": "gtnh",
+      "name": "GT: New Horizons",
+      "game": "minecraft",
+      "rate": {
+        "label": "TPS",
+        "max": 20
+      },
+      "online": true,
+      "hung": false,
+      "paused": false,
+      "tps": 12.4,
+      "players": [
+        "alex",
+        "sam"
+      ],
+      "uptimeDay": 0.98,
+      "restart": {
+        "at": 1800000300000,
+        "by": "alex",
+        "stop": false
+      },
+      "lagging": true,
+      "service": {
+        "id": "gtnh",
+        "state": "active"
+      },
+      "features": {
+        "chat": true,
+        "tps": true,
+        "quests": true,
+        "console": true,
+        "update": false,
+        "settings": false,
+        "upload": false
+      },
+      "packUpdate": {
+        "running": false,
+        "rolledBack": null
+      }
+    },
+    {
+      "id": "gtnh",
+      "name": "GT: New Horizons",
+      "game": "minecraft",
+      "rate": {
+        "label": "TPS",
+        "max": 20
+      },
+      "online": true,
+      "hung": true,
+      "paused": false,
+      "tps": 19.8,
+      "players": [
+        "alex"
+      ],
+      "uptimeDay": 0.98,
+      "restart": null,
+      "lagging": false,
+      "service": {
+        "id": "gtnh",
+        "state": "activating"
+      },
+      "features": {
+        "chat": true,
+        "tps": true,
+        "quests": true,
+        "console": true,
+        "update": false,
+        "settings": false,
+        "upload": false
+      },
+      "packUpdate": {
+        "running": false,
+        "rolledBack": null
+      }
+    },
+    {
+      "id": "gtnh",
+      "name": "GT: New Horizons",
+      "game": "minecraft",
+      "rate": {
+        "label": "TPS",
+        "max": 20
+      },
+      "online": false,
+      "hung": false,
+      "paused": false,
+      "tps": 19.8,
+      "players": [
+        "alex",
+        "sam"
+      ],
+      "uptimeDay": 0.98,
+      "restart": null,
+      "lagging": false,
+      "service": {
+        "id": "gtnh",
+        "state": "failed"
+      },
+      "features": {
+        "chat": true,
+        "tps": true,
+        "quests": true,
+        "console": true,
+        "update": false,
+        "settings": false,
+        "upload": false
+      },
+      "packUpdate": {
+        "running": true,
+        "rolledBack": null
+      }
+    },
+    {
+      "id": "gtnh",
+      "name": "GT: New Horizons",
+      "game": "minecraft",
+      "rate": {
+        "label": "TPS",
+        "max": 20
+      },
+      "online": true,
+      "hung": false,
+      "paused": false,
+      "tps": 19.8,
+      "players": [
+        "alex",
+        "sam"
+      ],
+      "uptimeDay": 0.98,
+      "restart": null,
+      "lagging": false,
+      "service": {
+        "id": "gtnh",
+        "state": "active"
+      },
+      "features": {
+        "chat": true,
+        "tps": true,
+        "quests": true,
+        "console": true,
+        "update": false,
+        "settings": false,
+        "upload": false
+      },
+      "packUpdate": {
+        "running": false,
+        "rolledBack": {
+          "to": "2.7.0",
+          "backup": "backup-2026-11-28--06-00.zip"
+        }
+      }
+    },
+    {
+      "id": "factorio",
+      "name": "Factorio",
+      "game": "factorio",
+      "rate": {
+        "label": "UPS",
+        "max": 60
+      },
+      "online": true,
+      "hung": false,
+      "paused": true,
+      "tps": 60,
+      "players": [],
+      "uptimeDay": 0.98,
+      "restart": null,
+      "lagging": false,
+      "service": null,
+      "features": {
+        "chat": true,
+        "tps": true,
+        "quests": false,
+        "console": true,
+        "update": true,
+        "settings": true,
+        "upload": true
+      },
+      "packUpdate": null
+    }
+  ],
+  "services": [
+    {
+      "id": "gtnh",
+      "unit": "gtnh.service",
+      "state": "active",
+      "sub": "running",
+      "checks": [
+        "map"
+      ]
+    },
+    {
+      "id": "caddy",
+      "unit": "caddy.service",
+      "state": "failed",
+      "sub": "failed",
+      "checks": []
+    },
+    {
+      "id": "factorio",
+      "unit": "factorio.service",
+      "state": null,
+      "sub": null,
+      "checks": []
+    }
+  ],
+  "checks": [
+    {
+      "id": "map",
+      "url": "https://map.orrery.run",
+      "up": true,
+      "ms": 84,
+      "error": null,
+      "checkedAt": 1800000000000,
+      "service": "gtnh"
+    },
+    {
+      "id": "site",
+      "url": "https://orrery.run",
+      "up": false,
+      "ms": 10000,
+      "error": "timed out",
+      "checkedAt": 1800000000000,
+      "service": null
+    },
+    {
+      "id": "new",
+      "url": "https://status.orrery.run",
+      "up": null,
+      "ms": null,
+      "error": null,
+      "checkedAt": null,
+      "service": null
+    }
+  ],
+  "hosts": [
+    {
+      "id": "hub",
+      "node": null,
+      "sample": {
+        "ts": 1800000000000,
+        "cpu": 0.12,
+        "load": [
+          0.4,
+          0.3,
+          0.2
+        ],
+        "memory": {
+          "used": 6000000000,
+          "total": 24000000000
+        },
+        "disks": [
+          {
+            "mount": "/",
+            "free": 80000000000,
+            "total": 200000000000
+          }
+        ]
+      }
+    },
+    {
+      "id": "friend",
+      "node": "v24.22.2",
+      "sample": null
+    }
+  ],
+  "serviceAction": [
+    {
+      "at": null
+    },
+    {
+      "at": 1800000060000
+    }
+  ],
+  "backupNow": {
+    "output": [
+      "Backup started"
+    ]
+  },
+  "events": [
+    {
+      "at": 1800000000000,
+      "serverId": "gtnh",
+      "type": "started"
+    },
+    {
+      "at": 1800000000000,
+      "serverId": "gtnh",
+      "type": "stopped"
+    },
+    {
+      "at": 1800000000000,
+      "serverId": "gtnh",
+      "type": "crashed"
+    },
+    {
+      "at": 1800000000000,
+      "serverId": "gtnh",
+      "type": "hung"
+    },
+    {
+      "at": 1800000000000,
+      "serverId": "gtnh",
+      "type": "recovered"
+    },
+    {
+      "at": 1800000000000,
+      "serverId": "gtnh",
+      "type": "lost"
+    },
+    {
+      "at": 1800000000000,
+      "serverId": "gtnh",
+      "type": "join",
+      "player": "alex"
+    },
+    {
+      "at": 1800000000000,
+      "serverId": "gtnh",
+      "type": "leave",
+      "player": "alex"
+    },
+    {
+      "at": 1800000000000,
+      "serverId": "gtnh",
+      "type": "tps",
+      "tps": 19.5
+    },
+    {
+      "at": 1800000000000,
+      "serverId": "factorio",
+      "type": "paused",
+      "paused": true
+    },
+    {
+      "at": 1800000000000,
+      "serverId": "gtnh",
+      "type": "notice",
+      "severity": "info",
+      "kind": "restartScheduled",
+      "ms": 300000,
+      "by": "alex"
+    },
+    {
+      "at": 1800000000000,
+      "serverId": "gtnh",
+      "type": "notice",
+      "severity": "info",
+      "kind": "restartCancelled",
+      "by": "alex"
+    },
+    {
+      "at": 1800000000000,
+      "serverId": "gtnh",
+      "type": "notice",
+      "severity": "warning",
+      "kind": "lag",
+      "tps": 12.4,
+      "label": "TPS",
+      "worst": null
+    },
+    {
+      "at": 1800000000000,
+      "serverId": "gtnh",
+      "type": "notice",
+      "severity": "good",
+      "kind": "lagRecovered",
+      "tps": 19.9,
+      "label": "TPS"
+    },
+    {
+      "at": 1800000000000,
+      "serverId": "gtnh",
+      "type": "notice",
+      "severity": "info",
+      "kind": "packUpdateStarted",
+      "from": "2.7.0",
+      "to": "2.8.0",
+      "by": "alex"
+    },
+    {
+      "at": 1800000000000,
+      "serverId": "gtnh",
+      "type": "notice",
+      "severity": "good",
+      "kind": "packUpdateFinished",
+      "outcome": "ok",
+      "from": "2.7.0",
+      "to": "2.8.0",
+      "ms": 600000
+    },
+    {
+      "at": 1800000000000,
+      "target": "service",
+      "id": "gtnh",
+      "type": "state",
+      "state": "active",
+      "sub": "running"
+    },
+    {
+      "at": 1800000000000,
+      "target": "check",
+      "id": "map",
+      "type": "checked",
+      "status": {
+        "id": "map",
+        "url": "https://map.orrery.run",
+        "up": true,
+        "ms": 84,
+        "error": null,
+        "checkedAt": 1800000000000,
+        "service": "gtnh"
+      }
+    },
+    {
+      "at": 1800000000000,
+      "target": "host",
+      "id": "hub",
+      "type": "sample",
+      "sample": {
+        "ts": 1800000000000,
+        "cpu": 0.2,
+        "load": [
+          0.5,
+          0.4,
+          0.3
+        ],
+        "memory": {
+          "used": 7000000000,
+          "total": 24000000000
+        },
+        "disks": [
+          {
+            "mount": "/",
+            "free": 79000000000,
+            "total": 200000000000
+          }
+        ]
+      }
+    },
+    {
+      "at": 1800000000000,
+      "target": "check",
+      "id": "site",
+      "type": "notice",
+      "severity": "problem",
+      "kind": "checkDown",
+      "url": "https://orrery.run",
+      "error": "timed out"
+    },
+    {
+      "at": 1800000000000,
+      "target": "check",
+      "id": "site",
+      "type": "notice",
+      "severity": "good",
+      "kind": "checkUp",
+      "url": "https://orrery.run",
+      "ms": 90
+    },
+    {
+      "at": 1800000000000,
+      "target": "service",
+      "id": "caddy",
+      "type": "notice",
+      "severity": "problem",
+      "kind": "serviceFailed",
+      "unit": "caddy.service"
+    }
+  ]
+}

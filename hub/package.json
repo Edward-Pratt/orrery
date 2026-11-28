@@ -11,7 +11,8 @@
     "typecheck": "tsc && tsc -p tsconfig.api.json",
     "lint": "oxlint --type-aware --deny-warnings src test",
     "check-config": "node src/check-config.ts",
-    "users": "node src/users-cli.ts"
+    "users": "node src/users-cli.ts",
+    "samples": "ORRERY_WRITE_SAMPLES=1 node --test test/api-samples.test.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",

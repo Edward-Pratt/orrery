@@ -216,7 +216,7 @@ worst case of about 50 s (its `systemctl` checks, 20 s of live commands and the 
 | `saveUploadStart` | `id`, `upload` (32 hex: the hub's upload id), `name` (the file's name), `size`, `sha256` (64 hex) | opens `saves/.upload-<upload>.zip.partial`, refused while another upload or a game update runs, or with less than the size and 512 MiB free | — |
 | `saveChunk` | `id`, `upload`, `offset`, `data` (base64) | writes the piece at `offset`, which must be the bytes received so far, never past `size`. The hub sends one at a time, each after the last's reply | — |
 | `saveUploadEnd` | `id`, `upload` | checks every byte arrived, the sha256, and that the file is a Factorio save (a zip with one top folder, safe names, `level.dat0`) no newer than the installed Factorio, then stores it as `uploaded-<time>-<name>.zip`, timed 2 s before the newest save so no start loads it unasked (loading it is a `restore`); the partial file is removed whatever happens. Answered within 5 min | `{ name }` |
-| `saveUploadCancel` | `id`, `upload` | drops the upload and its partial file (none is fine) | — |
+| `saveUploadCancel` | `id`, `upload` | drops the upload and its partial file (none is fine). An upload never outlives its Agent connection: on the next `welcome` the Agent drops any still open, as one cut off by a drop has no cancel to come | — |
 | `playerLists` | `id` | reads the server's bans and admins from Factorio's own files (see "Moderation") | `PlayerLists` |
 | `moderate` | `id`, `action` (`kick`, `ban`, `unban`, `promote` or `demote`), `player`, optional `reason` (a kick's or a ban's) | runs that Factorio command for the player, then reads how it ended (see "Moderation") | `{ outcome, lists }` |
 

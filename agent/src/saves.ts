@@ -17,7 +17,7 @@ import { EventEmitter } from 'node:events';
 import { keepSave, restoreSave, type CopyCtx } from './saves-copy.ts';
 import { listSaves, makeSave, pruneSaves, sweepPartials } from './saves-folder.ts';
 import { SAVE_EVERY_MS, SAVE_WAIT_MS, STABLE_MS, mb, stamp, type BackupResult, type SavesMsg, type SavesOptions } from './saves-rules.ts';
-import { uploadCancel, uploadChunk, uploadEnd, uploadStart, type Upload, type UploadCtx } from './saves-upload.ts';
+import { uploadCancel, uploadChunk, uploadDropAll, uploadEnd, uploadStart, type Upload, type UploadCtx } from './saves-upload.ts';
 
 export {
   KEEP_NAMED,
@@ -224,6 +224,11 @@ export class Saves extends EventEmitter<{ saves: [SavesMsg]; backup: [BackupResu
   /** Drops an upload (`saveUploadCancel`, or the hub giving up). Nothing to drop is fine. */
   uploadCancel(id: string): Promise<void> {
     return uploadCancel(this.#ctx, id);
+  }
+
+  /** Drops every upload still open: a new hub connection has none (`welcomed`). */
+  dropUploads(): Promise<void> {
+    return uploadDropAll(this.#ctx);
   }
 
   async #loop(): Promise<void> {

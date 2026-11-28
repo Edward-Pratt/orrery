@@ -15,7 +15,8 @@
 // permission they hold unscoped themself, and a grant hands out only such permissions (an owner holds all), so no
 // one reaches above their level; the last owner (`UsersStore.ownerCount`) is never demoted, disabled or deleted;
 // nobody disables or deletes themself. A
-// disabled user's sessions and invites end at once. Every change is audited (target `user:<username>`). Hub core.
+// disabled user's sessions and invites end at once. Every change is audited (target `user:<username>`). The checks of
+// untrusted grants and Discord ids, and `UsersRefused`, are `user-checks.ts`'s (re-exported here). Hub core.
 
 import { randomBytes } from 'node:crypto';
 import type { UserView } from '../api-users.ts';
@@ -23,22 +24,13 @@ import type { AuditEntry } from '../types.ts';
 import { can, isOwner, type Grant } from './permissions.ts';
 import { checkPassword, COST, dummyHash, hashPassword, verifyPassword, type Cost } from './password.ts';
 import { OWNER_ROLE, type Roles } from './roles.ts';
-import { hashToken, type GrantRow, type UserRow, type UsersStore } from './store.ts';
+import { hashToken, type UserRow, type UsersStore } from './store.ts';
+import { checkDiscordId, checkGrants, describeGrants, UsersRefused, type Actor } from './user-checks.ts';
 
-export class UsersRefused extends Error {
-  readonly status: 400 | 403 | 404 | 409;
-  constructor(status: 400 | 403 | 404 | 409, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
-
-/** Who asks: their audit label, their user id (null for the CLI) and their grants. */
-export type Actor = { label: string; userId: string | null; grants: readonly Grant[] };
+export { UsersRefused, type Actor } from './user-checks.ts';
 
 export const INVITE_MS = 24 * 60 * 60_000;
 const USERNAME = /^[A-Za-z0-9._-]{2,32}$/;
-const DISCORD_ID = /^\d{17,20}$/;
 const NO_INVITE = 'That invite is no longer valid';
 
 export type UsersOptions = { knownServer: (id: string) => boolean; cost?: Cost; now?: () => number };
@@ -90,8 +82,8 @@ export class Users {
     if (!USERNAME.test(username)) throw new UsersRefused(400, 'A username is 2 to 32 letters, digits, dots, dashes or underscores');
     const taken = this.#store.userByName(username);
     if (taken) throw new UsersRefused(409, `A user named ${taken.username} exists`);
-    const discordId = this.#checkDiscordId(input.discordId, actor);
-    const grants = this.#checkGrants(actor, input.grants);
+    const discordId = checkDiscordId(this.#store, input.discordId, actor);
+    const grants = checkGrants(this.#roles, this.#known, actor, input.grants);
     const id = randomBytes(12).toString('base64url');
     let token = '';
     this.#store.transaction(() => {
@@ -99,7 +91,7 @@ export class Users {
       this.#store.setGrants(id, grants);
       token = this.#mint(id, actor.label);
     });
-    this.#audit({ actor: actor.label, action: 'user invited', target: `user:${username}`, details: this.#describe(grants) });
+    this.#audit({ actor: actor.label, action: 'user invited', target: `user:${username}`, details: describeGrants(this.#roles, grants) });
     return { id, username, token };
   }
 
@@ -163,18 +155,18 @@ export class Users {
 
   setGrants(userId: string, input: unknown, actor: Actor): void {
     const user = this.#target(userId, actor);
-    const grants = this.#checkGrants(actor, input);
+    const grants = checkGrants(this.#roles, this.#known, actor, input);
     if (!grants.some((g) => g.roleId === OWNER_ROLE)) this.#notLastOwner(userId, 'demoted');
     this.#store.transaction(() => {
       this.#store.setGrants(userId, grants);
       this.#store.deleteInvitesOf(userId);
     });
-    this.#audit({ actor: actor.label, action: 'user changed', target: `user:${user.username}`, details: `${this.#describe(grants)}; open invite links ended` });
+    this.#audit({ actor: actor.label, action: 'user changed', target: `user:${user.username}`, details: `${describeGrants(this.#roles, grants)}; open invite links ended` });
   }
 
   setDiscordId(userId: string, discordId: unknown, actor: Actor): void {
     const user = this.#target(userId, actor);
-    const id = this.#checkDiscordId(discordId, actor, userId);
+    const id = checkDiscordId(this.#store, discordId, actor, userId);
     this.#store.setDiscordId(userId, id);
     this.#audit({ actor: actor.label, action: 'user changed', target: `user:${user.username}`, details: id ? `Discord id ${id}` : 'Discord id removed' });
   }
@@ -242,51 +234,6 @@ export class Users {
 
   #notLastOwner(userId: string, what: string): void {
     if (this.#store.isOwnerUser(userId) && this.#store.ownerCount() === 1) throw new UsersRefused(409, `The last owner can't be ${what}`);
-  }
-
-  /** Grants from untrusted input, within what the actor may hand out. */
-  #checkGrants(actor: Actor, input: unknown): GrantRow[] {
-    if (!Array.isArray(input)) throw new UsersRefused(400, 'Give grants as a list');
-    const out: GrantRow[] = [];
-    for (const raw of input as Record<string, unknown>[]) {
-      const role = typeof raw?.roleId === 'string' ? this.#roles.get(raw.roleId) : undefined;
-      if (!role) throw new UsersRefused(400, 'Unknown role');
-      if (out.some((g) => g.roleId === role.id)) throw new UsersRefused(400, `${role.name} is granted twice`);
-      const servers = this.#checkServers(raw.servers);
-      if (role.id === OWNER_ROLE) {
-        if (servers) throw new UsersRefused(400, 'Owner is for every server');
-        if (!isOwner(actor.grants)) throw new UsersRefused(403, 'Only an owner may grant Owner');
-      } else if (!isOwner(actor.grants)) {
-        const missing = role.permissions.find((p) => !can(actor.grants, p));
-        if (missing) throw new UsersRefused(403, `You can't grant ${role.name}: it has ${missing}, which you don't hold`);
-      }
-      out.push({ roleId: role.id, servers });
-    }
-    return out;
-  }
-
-  #checkServers(input: unknown): string[] | null {
-    if (input === undefined || input === null) return null;
-    if (!Array.isArray(input) || !input.length) throw new UsersRefused(400, 'Pick at least one server, or every server');
-    const servers = [...new Set(input as unknown[])];
-    const unknown = servers.find((s) => typeof s !== 'string' || !this.#known(s));
-    if (unknown !== undefined) throw new UsersRefused(400, `Unknown server: ${String(unknown)}`);
-    return servers as string[];
-  }
-
-  /** A Discord id, 17 to 20 digits or none; owners set them (a chat line goes out under the linked name), and no two users share one. */
-  #checkDiscordId(input: unknown, actor: Actor, self?: string): string | null {
-    if (input === undefined || input === null || input === '') return null;
-    if (typeof input !== 'string' || !DISCORD_ID.test(input)) throw new UsersRefused(400, 'A Discord id is 17 to 20 digits');
-    if (!isOwner(actor.grants)) throw new UsersRefused(403, 'Only an owner may set a Discord id');
-    const holder = this.#store.userByDiscordId(input);
-    if (holder && holder.id !== self) throw new UsersRefused(409, `${holder.username} has that Discord id`);
-    return input;
-  }
-
-  #describe(grants: GrantRow[]): string {
-    if (!grants.length) return 'no roles';
-    return grants.map((g) => `${this.#roles.get(g.roleId)?.name ?? g.roleId}${g.servers ? ` on ${g.servers.join(', ')}` : ''}`).join('; ');
   }
 }
 

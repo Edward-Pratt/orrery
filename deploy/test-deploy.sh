@@ -146,9 +146,17 @@ check 'the web wrapper installs into the given directory and writes the stamp an
   status web-v1.0.0 "" ok && [[ $(stat -c %a "$R/deploy-status.json") == 644 ]]'
 check 'the web status names the release it replaced, the old status gone while it ran' 'web web-v1.0.1 &&
   status web-v1.0.1 web-v1.0.0 ok && [[ ! -e $F/gh-saw-old-status ]]'
+# tee: with PLANT set, plants a directory at <its file>.json first, as the hub's user could beside a log in shared /tmp.
+printf '#!/usr/bin/env bash
+if [[ -n ${PLANT:-} ]]; then for a; do [[ $a == /* ]] && mkdir -p "$a.json"; done; fi
+exec %q "$@"
+' "$(command -v tee)" > "$T/bin/tee"
+chmod +x "$T/bin/tee"
+check 'the web status never goes to a name planted beside its log' 'PLANT=1 web web-v1.0.2 && status web-v1.0.2 web-v1.0.1 ok'
+check 'the web wrapper leaves nothing in TMPDIR' 'mkdir "$T/tmp" && TMPDIR=$T/tmp web web-v1.0.3 && [[ -z $(ls -A "$T/tmp") ]]'
 echo junk > "$T/build/readme"; rm "$T/build/index.html"; tar -czf "$F/web.tar.gz" -C "$T/build" .
-check 'a failed web install writes failed and keeps the build' '! web web-v1.0.2 && status web-v1.0.2 web-v1.0.1 failed &&
-  [[ $(cat "$W.release") == web-v1.0.1 && $(cat "$W/index.html") == v1 ]]'
+check 'a failed web install writes failed and keeps the build' '! web web-v1.0.4 && status web-v1.0.4 web-v1.0.3 failed &&
+  [[ $(cat "$W.release") == web-v1.0.3 && $(cat "$W/index.html") == v1 ]]'
 
 check 'only the hub unit loads the Factorio account file: no deploy unit does' \
   '[[ $(grep -l orrery-factorio-account.env "$HERE"/*.service) == "$HERE/orrery-hub.service" ]]'

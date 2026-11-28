@@ -1,4 +1,4 @@
-// Archives and binaries for game update tests: a tar builder (ustar, GNU long names, pax), an ELF with version needs
+// Archives and binaries for game update tests: a tar builder (ustar, GNU long names and links, pax), an ELF with version needs
 // like a real dynamic binary's (`readelf -V`), and a Factorio headless tarball made of them.
 
 /** One tar entry: `type` `0` a file (the default), `5` a folder (also for a name ending in `/`), `2` a symlink, `1` a hard link, anything else as is. */
@@ -34,7 +34,7 @@ function paxRecord(key: string, value: string): string {
   return `${len}${body}`;
 }
 
-/** A tar archive of `entries` (names over 100 bytes as GNU long names), ended by two zero blocks. */
+/** A tar archive of `entries` (names and links over 100 bytes as GNU long names and links), ended by two zero blocks. */
 export function tar(entries: Entry[]): Buffer {
   const out: Buffer[] = [];
   for (const e of entries) {
@@ -50,8 +50,14 @@ export function tar(entries: Entry[]): Buffer {
       out.push(header('././@LongLink', 'L', long.length, '', 0o644), pad(long));
       name = name.slice(0, 100);
     }
+    let link = e.link ?? '';
+    if (Buffer.byteLength(link) > 100) {
+      const long = Buffer.from(`${link}\0`);
+      out.push(header('././@LongLink', 'K', long.length, '', 0o644), pad(long));
+      link = link.slice(0, 100);
+    }
     const size = type === '0' ? data.length : 0;
-    out.push(header(name, type, size, e.link ?? '', e.mode ?? (type === '5' ? 0o755 : 0o644)));
+    out.push(header(name, type, size, link, e.mode ?? (type === '5' ? 0o755 : 0o644)));
     if (size > 0) out.push(pad(data));
   }
   out.push(Buffer.alloc(2 * BLOCK));

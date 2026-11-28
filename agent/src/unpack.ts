@@ -55,10 +55,17 @@ export async function* unxz(file: string): AsyncGenerator<Buffer> {
  * trusting none of its entries: each path loses its first `strip` components and must stay inside (no absolute path,
  * no `..`); files are created new (`O_CREAT | O_EXCL | O_NOFOLLOW`), modes only 755 or 644; nothing is written below
  * a symlink of the archive; a symlink must point inside, and at the end every one must resolve inside; a hard link
- * only to a file unpacked before it; devices, FIFOs and any other kind refused; 4 GiB and 500,000 entries at most.
+ * only to a file unpacked before it; devices, FIFOs and any other kind refused; 4 GiB and 500,000 entries at most
+ * (`maxBytes`, `maxEntries`: smaller in tests); a GNU long name or link, or a pax header, over 1 MiB is refused.
  * Any refusal throws `Refused`, and what was unpacked is the caller's to remove.
  */
-export async function unpack(src: AsyncIterable<Buffer>, target: string, strip = 1, maxBytes = UNPACK_MAX): Promise<{ files: number; bytes: number }> {
+export async function unpack(
+  src: AsyncIterable<Buffer>,
+  target: string,
+  strip = 1,
+  maxBytes = UNPACK_MAX,
+  maxEntries = ENTRIES_MAX,
+): Promise<{ files: number; bytes: number }> {
   const input = new Bytes(src);
   const links = new Set<string>();
   const files = new Set<string>();
@@ -77,7 +84,7 @@ export async function unpack(src: AsyncIterable<Buffer>, target: string, strip =
       const h = await input.read(BLOCK);
       if (!h || h.every((b) => b === 0)) break;
       if (!checksumOk(h)) throw new Refused('an archive header with a bad checksum');
-      if (++entries > ENTRIES_MAX) throw new Refused(`over ${ENTRIES_MAX} entries`);
+      if (++entries > maxEntries) throw new Refused(`over ${maxEntries} entries`);
       const type = String.fromCharCode(h[156]!);
       const headerSize = octal(h.subarray(124, 136));
       if (type === 'L' || type === 'K' || type === 'x' || type === 'g') {

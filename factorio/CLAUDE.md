@@ -11,6 +11,7 @@ file is the contract between the mod and the agent.
 | `locale/en/orrery.cfg` | The mod's name and description, the command help texts, the two lines a player sees from `/orrery-link`. |
 | `changelog.txt` | The portal's strict format: a line of 99 `-`, `Version: X.Y.Z`, two-space categories, four-space `- ` entries. |
 | `LICENSE` | MIT, as the repo's (the portal page says `default_mit`); it ships in the zip. |
+| `.luacheckrc` | luacheck's settings (Lua 5.2 and Factorio's globals): CI's factorio job runs `luac5.2 -p` and `luacheck` on `control.lua`. Not in the zip. |
 
 ## Releases
 
@@ -22,7 +23,7 @@ file is the contract between the mod and the agent.
   the top section's, so a mismatch fails the release's CI before anything reaches the portal (the tag stays: fix
   forward with the next patch).
 - The zip is `orrery_<version>.zip` with the single top folder `orrery_<version>/`, the portal's layout. This
-  `CLAUDE.md` is left out of it; everything else in this folder ships, so keep test files and notes elsewhere.
+  `CLAUDE.md` and `.luacheckrc` are left out of it; everything else in this folder ships, so keep test files and notes elsewhere.
   `bash .github/test-release.sh` tests the script.
 - Cut a release with `.github/release.sh factorio <major|minor|patch>`; `release.yml` attaches the zip to the
   GitHub release, then `.github/factorio-publish.sh` puts it on the mod portal as `orrery` with the

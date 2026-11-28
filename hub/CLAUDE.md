@@ -25,8 +25,9 @@ pnpm start          # node src/index.ts; reads ./config.json (or argv[2]), env D
 `start-packs.ts`, `config.ts` (`loadConfig`; callers import every config name from it)
 with its types `config-types.ts`, defaults `config-defaults.ts`, validation `config-validate.ts` (`servers[]`'s in
 `config-servers.ts`) and field checks `config-check.ts`,
-`check-config.ts`, `users-cli.ts`), the contract the agent and the dashboard import (`types.ts`, `protocol.ts`, `api.ts`,
-`api-game-extras.ts`, `api-public.ts`, `api-users.ts`) and three small helpers (`daily.ts`,
+`check-config.ts`, `users-cli.ts`), the contract the agent and the dashboard import (`types.ts`, `protocol.ts`, `api.ts` (the barrel) and its parts
+`api-host.ts`, `api-servers.ts`, `api-packs.ts`, `api-library.ts`, `api-game.ts`, `api-game-extras.ts`, `api-public.ts`,
+`api-users.ts`) and three small helpers (`daily.ts`,
 `units.ts`, `lines.ts`: both ports' line reader). Everything else is in a folder per feature, named as CONTEXT.md names it, each with a CLAUDE.md saying
 what its files hold: `servers/`, `agents/`, `services/`, `backups/`, `packs/`, `updates/`, `discord/`, `web/`,
 `stats/`, `users/`. Each file starts with a comment that says its job and its contract: read it before changing the file, and

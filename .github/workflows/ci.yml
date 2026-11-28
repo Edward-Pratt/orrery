@@ -125,6 +125,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm run build # type-checks against hub/src/api.ts: an incompatible API change fails here
+      - run: pnpm lint # oxlint, type-aware: promises nobody awaits or a void callback drops
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: web-dist
@@ -169,6 +170,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Lua 5.2, as Factorio runs: a syntax error, an unknown global or an unused variable fails here, not on a server.
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends lua5.2 lua-check
+      - run: luac5.2 -p control.lua && luacheck control.lua
+        working-directory: factorio
       - run: | # the changelog's top version (a release's zip is built by release.yml, for its tag)
           v=$(sed -n 's/^Version: *//p' factorio/changelog.txt | head -n 1 | tr -d '\r')
           bash .github/factorio-zip.sh factorio "$v" dist

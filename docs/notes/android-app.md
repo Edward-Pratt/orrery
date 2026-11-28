@@ -162,7 +162,7 @@ the action answers), in one file per area under `android/app/src/main/java/run/o
 
 Drift is caught by a contract file: a hub test writes `hub/test/fixtures/api-samples.json`, built from objects
 checked with `satisfies` against the real types (one of each card state, service, check, Host, event kind the App
-reads), and fails when the file on disk differs. The App's unit tests decode that file with the App's models, set to
+reads; `hub/test/api-samples.ts`), and fails when the file on disk differs (`pnpm samples` in `hub/` rewrites it). The App's unit tests decode that file with the App's models, set to
 reject missing fields and accept unknown ones. A hub change that removes or renames a field the App reads fails the
 hub's test first (the sample no longer type-checks), then the App's.
 

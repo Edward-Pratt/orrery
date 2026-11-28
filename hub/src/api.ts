@@ -16,6 +16,7 @@ export type {
   DeployPart,
   DeployRow,
   FactorioMod,
+  FeedEvent,
   Game,
   GameSettingsFields,
   GameSettingsReport,

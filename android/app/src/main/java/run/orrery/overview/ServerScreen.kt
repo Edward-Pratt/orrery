@@ -4,6 +4,8 @@
 // `services.control`. Stop and Restart ask first (`ConfirmDialog`, from the ViewModel).
 package run.orrery.overview
 
+import run.orrery.ui.ActionButton
+import run.orrery.ui.QuietButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -11,9 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -42,19 +42,19 @@ fun ServerScreen(card: ServerCard?, me: Me, onAction: (Action) -> Unit, modifier
         val restart = card.restart
         if (restart != null) {
             Text("${if (restart.stop) "Stops" else "Restarts"} in ${countdown(restart.at - now)}, set by ${restart.by}", style = MaterialTheme.typography.bodyMedium)
-            if (control) OutlinedButton(onClick = { onAction(Action.CancelRestart(card)) }) { Text("Cancel restart") }
+            if (control) QuietButton(onClick = { onAction(Action.CancelRestart(card)) }) { Text("Cancel restart") }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (control && card.online && restart == null) Button(onClick = { onAction(Action.Restart(card)) }) { Text("Restart") }
-            if (control && card.online) OutlinedButton(onClick = { onAction(Action.Backup(card)) }) { Text("Back up now") }
+            if (control && card.online && restart == null) ActionButton(onClick = { onAction(Action.Restart(card)) }) { Text("Restart") }
+            if (control && card.online) QuietButton(onClick = { onAction(Action.Backup(card)) }) { Text("Back up now") }
             val service = card.service
             if (services && service != null) {
                 val players = card.players.size
                 if (service.state != "active" && service.state != "activating") {
-                    OutlinedButton(onClick = { onAction(Action.Service(service.id, card.name, "start", players)) }) { Text("Start") }
+                    QuietButton(onClick = { onAction(Action.Service(service.id, card.name, "start", players)) }) { Text("Start") }
                 } else {
-                    OutlinedButton(onClick = { onAction(Action.Service(service.id, card.name, "stop", players)) }) { Text("Stop") }
-                    OutlinedButton(onClick = { onAction(Action.Service(service.id, card.name, "restart", players)) }) { Text("Restart service") }
+                    QuietButton(onClick = { onAction(Action.Service(service.id, card.name, "stop", players)) }) { Text("Stop") }
+                    QuietButton(onClick = { onAction(Action.Service(service.id, card.name, "restart", players)) }) { Text("Restart service") }
                 }
             }
         }

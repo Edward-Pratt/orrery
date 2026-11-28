@@ -2,12 +2,13 @@
 // password lives only in this screen's `remember` (not saved state) and is cleared once sent.
 package run.orrery.login
 
+import run.orrery.ui.ActionButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
@@ -30,7 +31,7 @@ fun LoginScreen(state: LoginState, onLogIn: (String, String) -> Unit) {
     val password = remember { TextFieldState() } // not rememberTextFieldState: that one is saved state
     val busy = state == LoginState.Busy
     Column(
-        Modifier.fillMaxSize().padding(24.dp),
+        Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -44,7 +45,7 @@ fun LoginScreen(state: LoginState, onLogIn: (String, String) -> Unit) {
             enabled = !busy,
         )
         OutlinedSecureTextField(password, Modifier.fillMaxWidth(), label = { Text("Password") }, enabled = !busy)
-        Button(
+        ActionButton(
             onClick = {
                 onLogIn(username, password.text.toString())
                 password.clearText()

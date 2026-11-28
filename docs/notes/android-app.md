@@ -102,7 +102,7 @@ The App gets the problems and their recoveries, chosen by the `severity` every n
 - A successful `deployFinished` is `good` with no problem before it: it is pushed on the silent Recoveries channel
   ("web-v0.20.0 deployed"), useful when a deploy started from the dashboard finishes after the owner left it.
 - An Agent's `agentLost` and `agentBack` go through the same hold as Discord's `agentAlerts`
-  (`agentAlerts`, `hub/src/discord/discord.ts:160`), moved out of `discord/` into a module both use, so a flapping Agent can't
+  (`agentAlerts`, moved out of `discord/` into `hub/src/agents/alert-hold.ts` for both), so a flapping Agent can't
   buzz the phone every minute.
 
 The selection lives in `hub/src/push/select.ts`, tested on its own. The Discord formatting is not reused: push wants

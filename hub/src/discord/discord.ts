@@ -19,7 +19,7 @@ import type { RestartScheduler } from '../servers/restarts.ts';
 import type { HubEvent, ServerHub } from '../servers/servers.ts';
 import type { Stats } from '../stats/stats.ts';
 
-export { AGENT_ALERT_MS, agentAlerts, channelFor, postTargets } from './alerts.ts';
+export { channelFor, postTargets } from './alerts.ts';
 export { backupCommand, COMMANDS, type BackupInteraction } from './commands.ts';
 export { REFUSED_KEPT, relayAs, sendChat, shouldRelay, usernameRefused } from './relay.ts';
 

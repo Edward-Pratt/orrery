@@ -31,3 +31,13 @@ runs `systemctl start --no-block orrery-agent-deploy@<tag>.service` (allowed by 
 runs the script as factorio. It puts the release next to the running one, flips `/srv/orrery-agent/current`, restarts
 the Agent and rolls back unless the new one writes its `connected` file within 60 s; its `deploy-status.json` goes
 back to the hub as `deployResult`. It writes only `/srv/orrery-agent`; tested by `test-deploy-agent.sh`.
+Off-host copies (`docs/notes/offhost-copies.md`): on the hub host, `orrery-offhost-copy.timer` (hourly) starts
+`orrery-offhost-copy.service`, which runs `offhost-copy.sh` from the running release as the hub's user: `restic backup` of
+the paths on its `ExecStart` (each server's Backup folder, `db-backups`, `config.json`) to the copy target, with the
+credentials only in its root-only `/etc/orrery-offhost.env`, and `<root>/offhost-copy.json` written for the hub
+(`integrations.host.offhostCopy`); a run that finds the repository locked (the copy target pruning) leaves it alone.
+Tested by `test-offhost-copy.sh`; installed by hand (the unit's header). On the copy target, `setup-copy-target.sh` (root,
+Arch) installs rest-server (pinned sha256) as `orrery-copies-rest.service`, `--append-only --private-repos` on its
+tailnet address, so the hub host can add copies but never delete one, and `orrery-copies-prune.timer` (daily
+`forget --prune` with 7 daily, 4 weekly, 6 monthly kept; `check` on Sundays) against the local repository; tested by
+`test-setup-copy-target.sh`.

@@ -195,6 +195,8 @@ jobs:
       - run: bash deploy/test-add-server.sh
       - run: bash deploy/test-setup-agent-host.sh
       - run: bash deploy/test-deploy-agent.sh
+      - run: bash deploy/test-setup-copy-target.sh
+      - run: bash deploy/test-offhost-copy.sh
       - run: bash .github/test-release.sh
 
   # The one check main's ruleset requires (auto-merge waits for it): the parts above run only when their files

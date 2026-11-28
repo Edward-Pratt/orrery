@@ -30,7 +30,8 @@ MCP stable-12 mappings. Some methods have no readable name and must be called by
 
 ## Rules
 
-- `HubClient` must not touch Minecraft classes (keeps it unit-testable; it runs on its own threads).
+- `HubClient` must not touch Minecraft classes (keeps it unit-testable; it runs on its own threads). It and
+  `CommandOutput` are compiled into `mod-fabric/`'s Fabric 1.18.2 Mod too: keep both Minecraft-free and Java 8.
 - Game state is only touched on the server thread: inbound `say`/`cmd` are drained in
   `ServerTickEvent` (phase END), which also emits the heartbeat. Never block the tick on I/O.
 - Event buses: `ServerChatEvent`, `LivingDeathEvent`, `AchievementEvent` → `MinecraftForge.EVENT_BUS`;

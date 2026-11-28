@@ -72,6 +72,7 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.viewmodel.compose)
+    implementation(libs.lifecycle.runtime.compose)
     implementation(libs.serialization.json)
     implementation(libs.okhttp)
     implementation(libs.okhttp.sse)

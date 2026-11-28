@@ -3,19 +3,27 @@
 The Android App (`run.orrery`, `docs/notes/android-app.md`): a frontend that talks only to the hub's HTTP API, like the
 dashboard. Kotlin, Jetpack Compose with Material 3, one Activity; Gradle with the Kotlin DSL and a version catalog
 (`gradle/libs.versions.toml`), AGP's built-in Kotlin. `minSdk` 29, `targetSdk` 37, `compileSdk` 37.2 (Compose 1.13
-needs a 37.1 platform or later; AGP installs a missing one). So far: Login and a home that says who is logged in
-(#103's first part); the Overview, Server, Services and Settings screens and push come next.
+needs a 37.1 platform or later; AGP installs a missing one). So far (#103's first two parts): Login, then
+Overview, a server's page and Services; Settings and push come next.
 
 - `api/`: the hub's types the App reads (`Models.kt`, `Servers.kt`, `Status.kt`, `Events.kt`), strict copies: a field the
   hub always sends has no default, unknown fields are ignored, an event kind the App doesn't read is `Unknown`. `HubApi.kt`
   is the client: bearer token, every write JSON (`{}` when empty: the hub's CSRF check), the hub's own error text, and a
-  401 clearing the token and going back to Login in one place. Plain Kotlin, no Android classes.
+  401 clearing the token and going back to Login in one place. `EventStream.kt` is the live stream (okhttp-sse, while
+  a screen collects it): `Last-Event-ID` on a reconnect (2 s doubling to 30 s), a 401 ending it with a logout.
+  `Permissions.kt` is `Me.can`, the hub's rule. Plain Kotlin, no Android classes.
 - `session/TokenStore.kt`: the token (never the password) under an Android Keystore AES-GCM key.
 - `login/`: the screen and its ViewModel. The password lives only in the screen's `remember`, never saved state.
+- `overview/`: `Overview.kt` (pure: what the screens hold, how an event changes it, the dashboard's attention rules),
+  `OverviewViewModel.kt` (shared by the three screens: load by integration, follow the stream while started, the
+  actions, Stop and Restart asking first) and the screens (`OverviewScreen`, `ServerScreen`, `ServicesScreen`), each
+  action shown only with its permission. `AppShell.kt` holds them: tabs, a server's page with Back, the dialog and
+  the snackbar. `ui/`: the status dot and word, the confirm dialog, the units.
 - The hub is built in (`BuildConfig.HUB_URL`, `-PhubUrl=https://…` for another): never typed at login, so a password
   can't be sent to another host.
 - Tests (`app/src/test/`, JVM): `ContractTest` decodes the hub's `hub/test/fixtures/api-samples.json` (a test resource)
-  with the models; `HubApiTest` drives the client against MockWebServer; the ViewModels get fakes.
+  with the models (`Samples` gives other tests its data); `HubApiTest`, `EventStreamTest` and `OverviewViewModelTest`
+  drive the client against MockWebServer; `LoginViewModelTest` gets a fake login.
 
 ```bash
 export JAVA_HOME=/usr/lib/jvm/java-21-openjdk ANDROID_HOME=~/Android/Sdk

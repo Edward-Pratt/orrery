@@ -48,6 +48,10 @@ check 'the agent and the Factorio mod are parts too' \
   '! release agent minor <<< n && says "(none) → agent-v0.1.0" && says "feat: agent one" && ! says "factorio one" &&
    ! release factorio patch <<< n && says "(none) → factorio-v0.0.1" && says "feat: factorio one"'
 check 'refuses with nothing new for the part' '! release mod patch && says "nothing to release" && nothing_pushed'
+mkdir -p mod-fabric && commit mod-fabric/a 'feat: fabric one'
+check 'counts mod-fabric/ as the Mod'"'"'s: its two builds release as one' \
+  'bash "$HERE/notes.sh" mod HEAD > "$T/out" && says "feat: fabric one" && ! bash "$HERE/notes.sh" hub HEAD | grep -q fabric'
+git reset -q --hard HEAD^
 
 git checkout -q -b side
 check 'refuses off main' '! release hub patch --yes && says "not on main" && nothing_pushed'

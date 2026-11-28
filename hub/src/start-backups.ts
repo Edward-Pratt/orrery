@@ -33,9 +33,9 @@ export function watchBackups(config: Config, hub: ServerHub, db: Db, agents: Age
   );
   for (const s of config.servers) {
     if (!stats.backupSource(s.id)) continue;
-    // An Agent saves only after play, so its saves are overdue only once someone has played since the newest.
-    const played = agentOf.has(s.id) ? (since: number) => db.sessionsSince(s.id, since).length > 0 : undefined;
-    backups.watchdog(s.id, { maxAgeHours: s.backupMaxAgeHours, minFreeGB: s.backupMinFreeGB, played });
+    // Backups come only after play, so one is overdue only once someone has played since the newest.
+    const played = (since: number) => db.sessionsSince(s.id, since).length > 0;
+    backups.watchdog(s.id, { maxAgeHours: s.backupMaxAgeHours, minFreeGB: s.backupMinFreeGB, played, waitsForFirst: agentOf.has(s.id) });
   }
   return { stats, backups, offhost: offhost || undefined };
 }

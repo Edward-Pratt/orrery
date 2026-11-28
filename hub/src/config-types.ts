@@ -40,6 +40,7 @@ export type ServerEntry = {
   lagAlerts?: boolean;
   quests?: QuestMode;
   service?: string;
+  oneAtATime?: string;
   keep?: string[];
 };
 
@@ -61,6 +62,11 @@ export type ServerSettings = {
   quests: QuestMode;
   /** The id of the service (in `integrations.systemd`) this server runs as. */
   service?: string;
+  /**
+   * Servers that share the host's memory: the hub starts this one's service only while every other server of the
+   * same group is down (`services/one-at-a-time.ts`).
+   */
+  oneAtATime?: string;
   /** Paths in `dir` a pack update never deletes or overwrites, besides the built-in ones. */
   keep?: string[];
 };

@@ -21,6 +21,8 @@ test('listBackups finds finished zips newest first and skips everything else', a
   };
   await file('2026-09-23-06-00-00.zip', 1000, 100);
   await file('2026-09-24-06-00-00.zip', 2000, 200);
+  await file('2026-9-25_6-5-3.zip', 2500, 250); // FTB Backups 2's unpadded name: newest by time, not as text
+  await file('2026-9-25_6-5.zip', 2600); // not a whole time
   await file('.su-save-123.tmp', 3000); // staging
   await file('notes.txt', 3000);
   await mkdir(join(dir, '2026-09-25-06-00-00.zip')); // a folder, not a backup
@@ -28,6 +30,7 @@ test('listBackups finds finished zips newest first and skips everything else', a
   assert.deepEqual(
     (await listBackups(dir)).map((b) => [b.name, b.size]),
     [
+      ['2026-9-25_6-5-3.zip', 250],
       ['2026-09-24-06-00-00.zip', 200],
       ['2026-09-23-06-00-00.zip', 100],
     ],
@@ -92,12 +95,39 @@ test('the watchdog says so when there are no backups at all', async (t) => {
   assert.deepEqual(notices, [{ severity: 'warning', kind: 'backupsMissing', serverId: 'gtnh' }]);
 });
 
+test('a folder server nobody played on since its newest backup is not overdue, however old (stopped, one at a time)', async (t) => {
+  const { watcher, notices, set } = setup(t);
+  let played = false;
+  set([{ name: '2026-9-1_6-0-0.zip', size: 1, mtimeMs: Date.now() - 30 * 60 * MIN }]);
+  watcher.watchdog('astral', { maxAgeHours: 26, minFreeGB: 10, played: () => played });
+  t.mock.timers.tick(10 * MIN);
+  await flush();
+  assert.deepEqual(notices, []);
+  played = true; // someone played, and no backup came after
+  t.mock.timers.tick(10 * MIN);
+  await flush();
+  assert.deepEqual(notices, [{ severity: 'warning', kind: 'backupOverdue', hours: 30, newest: '2026-9-1_6-0-0.zip', serverId: 'astral' }]);
+});
+
+test('a folder server with no backups is missing them only once anyone has played', async (t) => {
+  const { watcher, notices } = setup(t);
+  let played = false;
+  watcher.watchdog('astral', { maxAgeHours: 26, minFreeGB: 10, played: (since) => played && since === 0 });
+  t.mock.timers.tick(10 * MIN);
+  await flush();
+  assert.deepEqual(notices, []);
+  played = true;
+  t.mock.timers.tick(10 * MIN);
+  await flush();
+  assert.deepEqual(notices, [{ severity: 'warning', kind: 'backupsMissing', serverId: 'astral' }]);
+});
+
 /** An Agent's server: its watchdog asks the database whether anyone played since its newest save, as the hub's does. */
 function agentSetup(t: TestContext) {
   const w = setup(t);
   const db = new Db(':memory:');
   t.after(() => db.close());
-  w.watcher.watchdog('space', { maxAgeHours: 12, minFreeGB: 10, played: (since) => db.sessionsSince('space', since).length > 0 });
+  w.watcher.watchdog('space', { maxAgeHours: 12, minFreeGB: 10, played: (since) => db.sessionsSince('space', since).length > 0, waitsForFirst: true });
   const tick = async (minutes: number) => {
     for (let m = 0; m < minutes; m += 10) {
       t.mock.timers.tick(10 * MIN);

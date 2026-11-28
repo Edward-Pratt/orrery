@@ -21,6 +21,8 @@ import type { Agents } from '../agents/agents.ts';
 import type { CheckConfig, ServerSettings, ServiceConfig } from '../config.ts';
 import type { RestartScheduler } from '../servers/restarts.ts';
 import type { ServerHub, ServiceStatus, ServiceVerb } from '../servers/servers.ts';
+import { OneAtATime, OneAtATimeRefused } from './one-at-a-time.ts';
+export { OneAtATimeRefused } from './one-at-a-time.ts';
 
 /** Runs systemctl or journalctl (no shell): resolves with its output, rejects with its error output. */
 export type Run = (command: 'systemctl' | 'journalctl', args: string[]) => Promise<string>;
@@ -75,12 +77,13 @@ export class Services {
   #failedTold = new Map<string, number>(); // agent-backed service id -> when its last serviceFailed notice went out
   #timer: NodeJS.Timeout | undefined;
   #watching = false;
+  #alone: OneAtATime;
 
   constructor(
     hub: Hub,
     restarts: RestartScheduler,
     services: ServiceConfig[],
-    servers: Pick<ServerSettings, 'id' | 'service'>[],
+    servers: Pick<ServerSettings, 'id' | 'service' | 'oneAtATime'>[],
     checks: CheckConfig[],
     run: Run,
     agents?: Pick<Agents, 'list' | 'request' | 'on'>,
@@ -90,6 +93,7 @@ export class Services {
     this.#run = run;
     this.#services = new Map(services.map((s) => [s.id, s]));
     for (const s of servers) if (s.service) this.#servers.set(s.service, s.id);
+    this.#alone = new OneAtATime(hub, servers, (id) => this.#states.get(id)?.state);
     this.#checks = checks;
     this.#agents = agents;
     for (const a of agents?.list() ?? []) {
@@ -138,6 +142,7 @@ export class Services {
     const s = this.#services.get(id)!;
     const serverId = this.#servers.get(id);
     const server = serverId === undefined ? undefined : this.#hub.get(serverId);
+    this.#refuseTwo(id, verb);
     const run = () => this.#backend(s).act(verb);
     let at: number | null = null;
     if (verb !== 'start' && server?.online && server.players.length) {
@@ -160,8 +165,15 @@ export class Services {
   async now(id: string, verb: ServiceVerb, by: string): Promise<void> {
     const s = this.#services.get(id);
     if (!s) throw new Error(`no service ${id}`);
+    this.#refuseTwo(id, verb);
     await this.#backend(s).act(verb);
     this.#hub.audit(by, `service ${verb}`, id, s.unit);
+  }
+
+  /** Throws `OneAtATimeRefused` when `verb` would put two servers of a `oneAtATime` group up at once. */
+  #refuseTwo(id: string, verb: ServiceVerb): void {
+    const why = this.#alone.refusal(id, verb);
+    if (why !== null) throw new OneAtATimeRefused(why);
   }
 
   list(): ServiceStatus[] {

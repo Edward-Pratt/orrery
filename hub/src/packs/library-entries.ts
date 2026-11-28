@@ -1,6 +1,6 @@
 // The library's pack versions, for `Library`: stored at `<root>/library/<sha256>.zip` (the root holds `hub.db`), named
 // in the `library` table (name, version, Minecraft version, loader, sha256, size, source, by, at; name, version and
-// Minecraft version trimmed, 1–100 characters, loader only `forge`). At start, `moveOver` moves each
+// Minecraft version trimmed, 1–100 characters, loader `forge` or `fabric`). At start, `moveOver` moves each
 // `packs/<server>.zip` from before the library in under its pack row's name and version as 1.7.10 Forge, or reuses
 // the entry with its sha256, and points the row at it; a name and version taken by another file joins as
 // "<version> (<server>)", a file with no row is deleted, one still clashing is logged and left; `packs/` goes once
@@ -24,7 +24,7 @@ import { ARTIFACT, download, GITHUB_API } from './library-download.ts';
 import { contentRoot, sha256File, zipEntries } from './packs.ts';
 
 const TEXT_MAX = 100;
-const LOADERS = ['forge'];
+const LOADERS = ['forge', 'fabric'];
 /** The prefix of an add's file in `library/`, cleared at start. */
 export const TEMP = '.add-';
 
@@ -38,7 +38,9 @@ const text = (raw: unknown, what: string, required: boolean): string => {
 
 /**
  * What a pack zip says about itself, from the files at its content root: a Forge universal jar
- * (`forge-<mc>-<forge>…jar`) gives the Minecraft version and the loader, else `minecraft_server.<mc>.jar` the version.
+ * (`forge-<mc>-<forge>…jar`) gives the Minecraft version and the loader, as does Fabric API in `mods/`
+ * (`fabric-api-<version>+<mc>.jar`: a Fabric pack's launcher is often a plain `server.jar`), else
+ * `minecraft_server.<mc>.jar` the version.
  */
 export function detect(entries: string[], root: string): { mc: string; loader: string } {
   const prefix = root ? `${root}/` : '';
@@ -46,6 +48,11 @@ export function detect(entries: string[], root: string): { mc: string; loader: s
   for (const f of top) {
     const m = /^forge-(\d+\.\d+(?:\.\d+)?)-.*\.jar$/.exec(f);
     if (m) return { mc: m[1]!, loader: 'forge' };
+  }
+  const mods = entries.filter((e) => e.startsWith(`${prefix}mods/`)).map((e) => e.slice(prefix.length + 5));
+  for (const f of mods) {
+    const m = /^fabric-api-[\w.-]+\+(\d+\.\d+(?:\.\d+)?)\.jar$/.exec(f);
+    if (m) return { mc: m[1]!, loader: 'fabric' };
   }
   for (const f of top) {
     const m = /^minecraft_server\.(\d+\.\d+(?:\.\d+)?)\.jar$/.exec(f);
@@ -118,7 +125,7 @@ export function startPack(c: LibraryCtx, body: unknown, by: string, byName: stri
     mc: text(b.mc, 'the Minecraft version', false),
     loader: text(b.loader, 'the loader', false),
   };
-  if (fields.loader && !LOADERS.includes(fields.loader)) throw new LibraryRefused(400, `Only ${LOADERS.join(', ')} is a known loader.`);
+  if (fields.loader && !LOADERS.includes(fields.loader)) throw new LibraryRefused(400, `The loader must be ${LOADERS.join(' or ')}.`);
   let from: { url: string } | { upload: string };
   if (typeof b.url === 'string') {
     b.url = b.url.trim();

@@ -68,9 +68,10 @@ export async function apiHub(t: TestContext) {
   const cfg = config(t, { minecraft: MINECRAFT, discord: DISCORD, web: WEB });
   const backupDir = join(dirname(cfg.dbPath), 'backups');
   mkdirSync(backupDir);
+  const now = Date.now(); // read once: two reads a millisecond apart make the growth 199.99999… a day, not 200
   for (const [name, bytes, mtime] of [
-    ['2026-09-24-06-00-00.zip', 100, Date.now() - 24 * 60 * 60_000],
-    ['2026-09-25-06-00-00.zip', 300, Date.now()],
+    ['2026-09-24-06-00-00.zip', 100, now - 24 * 60 * 60_000],
+    ['2026-09-25-06-00-00.zip', 300, now],
   ] as const) {
     writeFileSync(join(backupDir, name), 'x'.repeat(bytes));
     utimesSync(join(backupDir, name), mtime / 1000, mtime / 1000);

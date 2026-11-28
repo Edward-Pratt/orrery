@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, withNavigationErrorHandler } from '@angular/router';
-import { RELOAD, reloadOnStaleBuild } from './reload';
+import { RELOAD, reloadIfStale, reloadOnStaleBuild } from './reload';
 
 @Component({ template: 'ok' })
 class Ok {}
@@ -75,5 +75,40 @@ describe('reloadOnStaleBuild', () => {
     const { router, reload } = setup(STALE);
     await router.navigateByUrl('/gone').catch(() => {});
     expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+describe('reloadIfStale', () => {
+  /** A router that has made `navigations` navigations, and a wrapped import failing with `error`. */
+  async function loaded(navigations: number, error: Error) {
+    const { router, reload } = setup(error);
+    for (let i = 0; i < navigations; i++) await router.navigateByUrl(i % 2 ? '/?page=2' : '/');
+    const load = TestBed.runInInjectionContext(() => reloadIfStale(() => Promise.reject(error)));
+    return { load, reload };
+  }
+
+  it('reloads the page it is on when the chunk is gone, and still fails', async () => {
+    const { load, reload } = await loaded(2, STALE);
+    await expect(load()).rejects.toBe(STALE);
+    expect(reload).toHaveBeenCalledWith('/?page=2');
+  });
+
+  it('never on the first page: that page is the new build already', async () => {
+    const { load, reload } = await loaded(1, STALE);
+    await expect(load()).rejects.toBe(STALE);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('leaves other errors alone', async () => {
+    const bug = new Error('a bug');
+    const { load, reload } = await loaded(2, bug);
+    await expect(load()).rejects.toBe(bug);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('passes a load that works straight through', async () => {
+    setup(STALE);
+    const load = TestBed.runInInjectionContext(() => reloadIfStale(() => Promise.resolve(42)));
+    expect(await load()).toBe(42);
   });
 });

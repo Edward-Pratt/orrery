@@ -4,7 +4,8 @@
     "ng": "ng",
     "start": "ng serve",
     "build": "ng build",
-    "test": "ng test --watch=false"
+    "test": "ng test --watch=false",
+    "lint": "oxlint --type-aware --deny-warnings src"
   },
   "private": true,
   "dependencies": {
@@ -32,6 +33,8 @@
     "@spartan-ng/cli": "^1.10.0",
     "@tailwindcss/postcss": "^4.3.5",
     "jsdom": "^30.0.0",
+    "oxlint": "1.94.0",
+    "oxlint-tsgolint": "7.0.2007",
     "postcss": "^8.5.28",
     "prettier": "^3.10.1",
     "tailwindcss": "^4.3.5",

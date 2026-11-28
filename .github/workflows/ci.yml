@@ -125,6 +125,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm run build # type-checks against hub/src/api.ts: an incompatible API change fails here
+      - run: pnpm lint # oxlint, type-aware: promises nobody awaits or a void callback drops
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: web-dist

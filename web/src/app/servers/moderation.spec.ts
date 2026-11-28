@@ -40,7 +40,10 @@ async function setup(state: ModerationState | 404 = STATE, card: ServerCard = CA
   if (card.game === 'factorio') {
     let found: ReturnType<HttpTestingController['match']> = [];
     await until(() => (found = backend.match(URL)).length > 0, render);
-    for (const r of found) state === 404 ? r.flush('Not Found', { status: 404, statusText: 'Not Found' }) : r.flush(state);
+    for (const r of found) {
+      if (state === 404) r.flush('Not Found', { status: 404, statusText: 'Not Found' });
+      else r.flush(state);
+    }
   }
   await render();
   const q = <T extends HTMLElement = HTMLElement>(sel: string) => el.querySelector<T>(sel)!;

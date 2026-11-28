@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, DestroyRef, inject, input, output, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import type { RestartRequest, ServerCard } from '@hub/api';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { arMore, arTerminal } from '@armil/icons';

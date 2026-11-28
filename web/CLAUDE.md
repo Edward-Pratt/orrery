@@ -6,6 +6,7 @@ only to the hub's HTTP API under `/api`, same origin (Caddy serves both in produ
 ```bash
 pnpm test        # Vitest through ng test (jsdom), once
 pnpm run build   # production build into dist/web/browser; type-checks against the hub's API types
+pnpm lint        # oxlint, type-aware (.oxlintrc.json, the hub's rules): promises nobody awaits or a void callback drops
 pnpm start       # dev server on http://localhost:4200, /api proxied to a local hub (proxy.conf.json)
 ```
 

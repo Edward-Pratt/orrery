@@ -64,8 +64,10 @@ up() { # true if the unit stays active/running with one MainPID for the whole ga
   done
 }
 
-flip() { # <target>: points current at it in one rename
-  ln -sfn "$1" "$root/current.new" && mv -T "$root/current.new" "$root/current"
+flip() { # <target>: points current at it in one rename (failing if it can't)
+  # Called in a || list, where set -e is off: each step returns its own failure, and nothing restarts.
+  ln -sfn "$1" "$root/current.new" || { rm -f "$root/current.new"; return 1; }
+  mv -T "$root/current.new" "$root/current" || { rm -f "$root/current.new"; return 1; }
   echo "current -> $1; restarting $unit"
   systemctl restart "$unit" || echo "systemctl restart $unit failed"
 }
@@ -90,10 +92,10 @@ if ! clone || ! (cd "$dir/hub" && pnpm install --frozen-lockfile --prod); then
   finish failed
 fi
 
-flip "releases/$tag"
+flip "releases/$tag" || { echo "couldn't point current at releases/$tag: $from still runs"; finish failed; }
 if up; then finish ok; fi
 echo "rolling back to $from"
-flip "$prev"
+flip "$prev" || { echo "couldn't point current back at $from: leaving releases/$tag in place"; finish failed; }
 if up; then finish 'rolled back'; fi
 echo "$from didn't come up either: leaving it in place"
 finish failed

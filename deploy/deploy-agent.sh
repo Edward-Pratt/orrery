@@ -95,8 +95,10 @@ connected() { # <version>: true once <root>/connected (removed before the restar
   done
 }
 
-flip() { # <target>: points current at it in one rename, then restarts the agent with no connected file left
-  ln -sfn "$1" "$root/current.new" && mv -T "$root/current.new" "$root/current"
+flip() { # <target>: points current at it in one rename (failing if it can't), then restarts the agent with no connected file left
+  # Called in a || list, where set -e is off: each step returns its own failure, and nothing restarts.
+  ln -sfn "$1" "$root/current.new" || { rm -f "$root/current.new"; return 1; }
+  mv -T "$root/current.new" "$root/current" || { rm -f "$root/current.new"; return 1; }
   rm -f "$root/connected"
   echo "current -> $1; restarting $unit"
   systemctl restart "$unit" || echo "systemctl restart $unit failed"
@@ -110,10 +112,10 @@ dir=$root/releases/$tag
 rm -rf "$dir" # an older copy kept on disk: the fresh download replaces it
 mv -T "$inc/x" "$dir"
 
-flip "releases/$tag"
+flip "releases/$tag" || { echo "couldn't point current at releases/$tag: $from still runs"; finish failed; }
 if connected "$tag"; then finish ok; fi
 echo "rolling back to $from"
-flip "$prev"
+flip "$prev" || { echo "couldn't point current back at $from: leaving releases/$tag in place"; finish failed; }
 if connected "$from"; then finish 'rolled back'; fi
 echo "$from didn't connect either: leaving it in place"
 finish failed

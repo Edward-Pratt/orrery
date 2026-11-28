@@ -11,7 +11,9 @@ tested by `test-restore-backup.sh`) and the deploys, which the hub starts per ta
 `orrery-deploy@.service` runs `deploy-hub.sh` as the hub's user (builds `<root>/releases/<tag>` with pnpm, which the host needs: `docs/RELEASING.md`; flips the
 `current` symlink, rolls back if the hub won't stay up 30 s), `orrery-deploy-web@.service` runs `deploy-web.sh` as
 root from a root-owned copy in `/usr/local/lib/orrery` (around `install-web.sh`); both write
-`<root>/deploy-status.json` and are tested by `test-deploy.sh`. Their polkit block is separate from `UNITS`: it allows
+`<root>/deploy-status.json` and are tested by `test-deploy.sh`. A flip of `current` that fails (`ln` or `mv`) fails the
+deploy before any restart, or after a rollback's; `test-flip-fakes.sh`, sourced by `test-deploy.sh` and
+`test-deploy-agent.sh`, fails them on cue. The deploys' polkit block is separate from `UNITS`: it allows
 only `start` on those templates for well-formed tags and `restart` on the hub.
 `add-server.sh` (run as root from its root-owned copy in `/usr/local/lib/orrery`) finishes a Pending server: its
 `config.json` entry, token and service link (checked as the hub user, `config.json.bak` kept), `<id>.service` and

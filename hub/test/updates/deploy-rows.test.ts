@@ -1,6 +1,6 @@
 // The hub's and the dashboard's deploys (`deploy-rows.ts`): a row, the database copy, the audit and the notices, the
 // unit started, and the row closed from the status file by the watch (also by the next hub), rolled back,
-// interrupted, or failed when systemctl fails.
+// interrupted, failed when systemctl fails, or failed when it says ok but the restarted hub loaded another release.
 
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, rmSync } from 'node:fs';
@@ -43,6 +43,20 @@ test('the hub started by a deploy closes its row from the status file once the u
   assert.deepEqual(s.notices, [
     { target: 'deploy', id: 'production', type: 'notice', severity: 'good', kind: 'deployFinished', part: 'hub', from: 'dev', to: 'hub-v2.7.0', outcome: 'ok' },
   ]);
+});
+
+test('a hub deploy that says ok while the restarted hub runs another release is failed, saying what runs', async (t) => {
+  const w = world(t);
+  const first = await start(t, w);
+  await first.deploy({ part: 'hub', tag: 'hub-v2.7.0' });
+  await first.close();
+  const s = await start(t, w, { loaded: 'hub-v2.6.0' }); // current never moved: the old release came back up
+  status(w, { tag: 'hub-v2.7.0', from: 'hub-v2.6.0', outcome: 'ok', finished: new Date().toISOString(), log: 'stayed up' });
+  w.systemd.states['orrery-deploy@hub-v2.7.0.service'] = 'inactive';
+  await until(() => s.notices.length > 0);
+  const row = (await rows(s))[0]!;
+  assert.deepEqual([row.outcome, row.log], ['failed', 'stayed up\nThe deploy says ok, but this hub runs hub-v2.6.0.']);
+  assert.equal(s.notices[0]!.type === 'notice' && s.notices[0]!.severity, 'problem');
 });
 
 test('a hub deploy that rolled back keeps its log; one that left no status is closed as interrupted', async (t) => {

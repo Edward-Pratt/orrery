@@ -89,6 +89,7 @@ function run(): void {
       updates.connected();
       deploys.connected();
       void settings.refresh();
+      void saves.dropUploads(); // an upload the last connection cut off never ends: its hub has none on this one
     },
     handlers: {
       serviceAct: ({ action }) => service.act(action),

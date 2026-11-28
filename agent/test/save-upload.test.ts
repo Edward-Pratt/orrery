@@ -193,6 +193,21 @@ test('a cancel removes the partial file, and an upload with too little room is r
   assert.deepEqual(await readdir(dir), []);
 });
 
+test('a new hub connection drops an upload the last one cut off: its partial file goes, and the next upload starts', async (t) => {
+  const { dir, saves } = await folder(t);
+  await saves.uploadStart(ID, 'w.zip', 10, 'f'.repeat(64));
+  await saves.uploadChunk(ID, 0, Buffer.alloc(4)); // then the connection drops: no saveUploadCancel arrives
+  const dropping = saves.dropUploads();
+  const bytes = save();
+  await saves.uploadStart('b'.repeat(32), 'next.zip', bytes.length, sha(bytes)); // right after the welcome, not refused
+  await dropping;
+  assert.deepEqual(await readdir(dir), [`.upload-${'b'.repeat(32)}.zip.partial`]);
+  await assert.rejects(saves.uploadChunk(ID, 4, Buffer.alloc(6)), /no such upload/);
+  await saves.dropUploads();
+  assert.deepEqual(await readdir(dir), []);
+  await saves.dropUploads(); // nothing to drop is fine
+});
+
 test('a partial upload an exit left behind is removed at start', async (t) => {
   const { dir, saves } = await folder(t);
   await writeFile(join(dir, `.upload-${ID}.zip.partial`), 'half');

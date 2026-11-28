@@ -118,7 +118,7 @@ export class SaveUploads {
       const error = err instanceof AgentRefused ? err.message : `${(err as Error).message}`;
       note({ state: 'failed', sent: 0, error: error.slice(0, LIMITS.detail) });
       this.#d.hub.audit(by, 'save upload', serverId, `${file}: failed: ${error}`.slice(0, LIMITS.detail));
-      // The Agent drops what it received; one that is away has nothing open after its restart either.
+      // The Agent drops what it received; one that is away drops it on its next welcome (or its restart).
       await this.#d.agents.request(agentId, { type: 'saveUploadCancel', upload: id }).catch(() => {});
     } finally {
       await fh?.close();

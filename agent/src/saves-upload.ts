@@ -5,7 +5,8 @@
 // it lands; at the end every byte in, the sha256 the hub announced, `checkSave`, no newer than the installed Factorio
 // (`HubClient.latestInstalled`), synced, timed 2 s before the newest save (so no start loads it unasked) and linked as
 // `uploadedName` (`uploaded-<time>-<the file's name in [A-Za-z0-9_-], 40 at most, or save>.zip`), a `world` save; the
-// partial file removed whatever happens, and by `start` after an exit (`sweepPartials`).
+// partial file removed whatever happens, and by `start` after an exit (`sweepPartials`). A new hub connection drops
+// every upload still open (`uploadDropAll`): its hub connection is gone, so nothing would ever end it.
 import { createHash, type Hash } from 'node:crypto';
 import { constants, link, lstat, open, readdir, statfs, unlink, type FileHandle } from 'node:fs/promises';
 import { checkSave, compareVersions } from './save-check.ts';
@@ -97,6 +98,15 @@ export async function uploadCancel(ctx: UploadCtx, id: string): Promise<void> {
   ctx.uploads.delete(id);
   await dropUpload(ctx.o.dir, up);
   console.log(`[saves] dropped the upload ${printable(up.name)}`);
+}
+
+/**
+ * Drops every upload (a new hub connection, `welcomed`): the hub never carries an upload across connections, and the
+ * `saveUploadCancel` of one cut off by a drop never reached the Agent. Each leaves the map at once, before the first
+ * await, so a `saveUploadStart` right after the welcome isn't refused as a second upload.
+ */
+export async function uploadDropAll(ctx: UploadCtx): Promise<void> {
+  await Promise.all([...ctx.uploads.keys()].map((id) => uploadCancel(ctx, id)));
 }
 
 async function dropUpload(dir: string, up: Upload): Promise<void> {

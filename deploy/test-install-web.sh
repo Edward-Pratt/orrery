@@ -45,5 +45,13 @@ echo "$2" > "%s/labelled"
 chmod +x "$T/bin/restorecon"
 check 'labels the new build before it goes live' 'install "$T/v1.tar.gz" && [[ $(cat "$T/labelled") == "$T"/www/.orrery-web-*/new ]]'
 check 'a failed labelling keeps the installed build' '! FAIL_LABEL=1 install "$T/v2.tar.gz" && [[ $(cat "$WEB_DIR/index.html") == v1 ]]'
+# mv: fails the swap's second rename (the staged build into WEB_DIR) with FAIL_SWAP set; else the real one.
+printf '#!/usr/bin/env bash
+[[ -n ${FAIL_SWAP:-} && $1 == */new ]] && exit 1
+exec %s "$@"
+' "$(command -v mv)" > "$T/bin/mv"
+chmod +x "$T/bin/mv"
+check 'a failed swap puts the installed build back' \
+  '! FAIL_SWAP=1 install "$T/v2.tar.gz" && grep -q "the installed build was put back" "$T/out" && [[ $(cat "$WEB_DIR/index.html") == v1 && -f $WEB_DIR/assets/stale.js ]]'
 check 'leaves no staging folders behind' '! compgen -G "$T/www/.orrery-web-*" > /dev/null'
 exit $fail

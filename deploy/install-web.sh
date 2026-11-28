@@ -38,6 +38,11 @@ chmod -R u=rwX,go=rX "$stage/new"
 if command -v restorecon > /dev/null; then restorecon -R "$stage/new"; fi
 
 if [[ -d $WEB_DIR ]]; then mv "$WEB_DIR" "$stage/old"; fi
-mv "$stage/new" "$WEB_DIR"
+# A failed second rename puts the old build back before the EXIT trap clears the stage, so something still serves.
+if ! mv "$stage/new" "$WEB_DIR"; then
+  if [[ -d $stage/old ]]; then mv "$stage/old" "$WEB_DIR"; fi
+  echo "couldn't move the new build into place; the installed build was put back" >&2
+  exit 1
+fi
 if [[ $archive == "$1" ]]; then rm -f "$WEB_DIR.release"; else printf '%s\n' "$1" > "$WEB_DIR.release"; fi
 echo "Installed $1 into $WEB_DIR."

@@ -7,4 +7,5 @@ the rate limits (the one table of the port's budgets), `dispatch.ts` what an Age
 `events`, host samples, the request and reply bookkeeping) and a heartbeat's new players, `public.ts` the exported
 types, `AgentRefused` and the Agent release floors. `host.ts` is every Host the hub knows, measured by its Agent or,
 for the hub's own, by the hub; `node-check.ts` the nightly check of each Agent's Node against nodejs.org's releases
-(a `nodeUpdate` notice when it is behind its major's newest). Each file's header is its contract. Tests: `test/agents/`.
+(a `nodeUpdate` notice when it is behind its major's newest); `alert-hold.ts` the hold on an Agent's lost and back
+for a frontend that alerts on them (Discord's alerts channel, later push), each at most once per 10 minutes. Each file's header is its contract. Tests: `test/agents/`.

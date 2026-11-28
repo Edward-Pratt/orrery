@@ -36,6 +36,7 @@ import { agentLine, ask, dropPending, newPlayers, type Conn, type Dispatch } fro
 import { accept, PEER_SOCKETS, reject, send, type Next, type Port } from './listener.ts';
 import type { AgentAnswer, AgentCall, AgentEvents, AgentStatus, AgentsOptions, Pushed } from './public.ts';
 
+export { AGENT_ALERT_MS, agentAlerts, isAgentNotice, type AgentNotice } from './alert-hold.ts';
 export { everyMinute, type DropLogs } from './budgets.ts';
 export {
   AGENT_FLOOR,

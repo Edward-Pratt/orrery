@@ -9,10 +9,13 @@ export GTNH_DIR=$T/server BACKUP_DIR=$T/server/backups GTNH_SERVICE=gtnh STATES=
 export PATH=$T/bin:$PATH
 mkdir -p "$T/bin" "$BACKUP_DIR"
 
-# systemctl stub: prints the first line of $STATES, and drops it unless it's the last one.
+# systemctl stub: shows the first line of $STATES as a loaded unit's ActiveState (missing: a unit that doesn't exist,
+# which systemd shows as inactive), and drops that line unless it's the last one.
 cat > "$T/bin/systemctl" <<'EOF'
 #!/usr/bin/env bash
-head -1 "$STATES"
+s=$(head -1 "$STATES")
+if [[ $s == missing ]]; then printf 'LoadState=not-found\nActiveState=inactive\n'
+else printf 'ActiveState=%s\nLoadState=loaded\n' "$s"; fi
 if [[ $(wc -l < "$STATES") -gt 1 ]]; then sed -i 1d "$STATES"; fi
 EOF
 chmod +x "$T/bin/systemctl"
@@ -39,6 +42,10 @@ reset_world; states active
 check 'refuses while the server is active' '! restore latest && grep -q "stop it first" "$T/out" && untouched'
 states activating
 check 'refuses while it is starting' '! restore latest && untouched'
+states missing
+check 'refuses a unit that does not exist, though systemd shows it inactive' '! restore latest && grep -q "isn'\''t a loaded unit (LoadState=not-found)" "$T/out" && untouched'
+states inactive missing
+check 'refuses if the unit is gone after unpacking' '! restore latest && grep -q "was started" "$T/out" && untouched'
 states inactive
 check 'refuses unknown names' '! restore 2026-01-01-00-00-00.zip && untouched'
 check 'refuses paths' '! restore ../backups/2026-09-21-06-00-00.zip && untouched'

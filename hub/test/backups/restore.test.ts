@@ -15,7 +15,7 @@ const hasZip = ['zip', 'unzip'].every((cmd) => {
   }
 });
 
-/** A server folder with a World and one backup, and a systemctl stub on PATH answering `state`. */
+/** A server folder with a World and one backup, and a systemctl stub on PATH: a loaded unit whose ActiveState is `state`. */
 function fixture(t: TestContext, state: string) {
   const root = mkdtempSync(join(tmpdir(), 'restore-'));
   const dir = join(root, 'server');
@@ -24,7 +24,7 @@ function fixture(t: TestContext, state: string) {
   mkdirSync(backupDir);
   writeFileSync(join(dir, 'World', 'level.dat'), 'old');
   mkdirSync(join(root, 'bin'));
-  writeFileSync(join(root, 'bin', 'systemctl'), `#!/usr/bin/env bash\necho ${state}\n`);
+  writeFileSync(join(root, 'bin', 'systemctl'), `#!/usr/bin/env bash\nprintf 'LoadState=loaded\\nActiveState=${state}\\n'\n`);
   chmodSync(join(root, 'bin', 'systemctl'), 0o755);
   const path = process.env.PATH;
   process.env.PATH = `${join(root, 'bin')}:${path}`;

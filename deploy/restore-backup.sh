@@ -19,10 +19,19 @@ backups() { # newest first (names are timestamps)
   find "$BACKUP_DIR" -maxdepth 1 -type f -printf '%f\n' 2>/dev/null | grep -E "$NAME_RE" | sort -r || true
 }
 
-stopped() {
-  local state
-  state=$(systemctl show -p ActiveState --value "$GTNH_SERVICE")
-  [[ $state == inactive || $state == failed ]]
+unit_state() { # sets LOAD and STATE; key=value lines, as systemctl show orders properties its own way
+  local k v
+  LOAD='' STATE=''
+  while IFS='=' read -r k v; do
+    case $k in LoadState) LOAD=$v ;; ActiveState) STATE=$v ;; esac
+  done < <(systemctl show -p LoadState -p ActiveState -- "$GTNH_SERVICE")
+}
+
+down() { [[ $STATE == inactive || $STATE == failed ]]; } # of the last unit_state
+
+stopped() { # loaded, then inactive or failed: a unit that doesn't exist shows inactive too
+  unit_state
+  [[ $LOAD == loaded ]] && down
 }
 
 pre_restore() {
@@ -57,7 +66,9 @@ else
 fi
 ZIP=$BACKUP_DIR/$NAME
 
-stopped || die "$GTNH_SERVICE is running; stop it first: sudo systemctl stop $GTNH_SERVICE"
+unit_state
+[[ $LOAD == loaded ]] || die "$GTNH_SERVICE isn't a loaded unit (LoadState=${LOAD:-none}): set GTNH_SERVICE to the server's unit"
+down || die "$GTNH_SERVICE is running; stop it first: sudo systemctl stop $GTNH_SERVICE"
 command -v unzip > /dev/null || die "unzip is not installed (sudo dnf install unzip)"
 
 NEED=$(unzip -Zt "$ZIP" 2> /dev/null | awk '{ print $3 }') || die "can't read $NAME (corrupt?)"
@@ -86,7 +97,7 @@ else
 fi
 
 # Unpacking can take minutes: make sure nobody started the server meanwhile.
-stopped || die "$GTNH_SERVICE was started while unpacking; the world was not touched"
+stopped || die "$GTNH_SERVICE was started (or is gone) while unpacking; the world was not touched"
 if [[ -e $GTNH_DIR/$WORLD ]]; then mv "$GTNH_DIR/$WORLD" "$PRE_RESTORE"; fi
 if ! mv "$NEW" "$GTNH_DIR/$WORLD"; then
   if [[ -e $PRE_RESTORE ]]; then mv "$PRE_RESTORE" "$GTNH_DIR/$WORLD"; fi

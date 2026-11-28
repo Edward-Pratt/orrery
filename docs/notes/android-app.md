@@ -47,7 +47,10 @@ keyboard:
 - OkHttp with `okhttp-sse` for the event stream; kotlinx.serialization for JSON. No Retrofit: the API is a dozen
   calls.
 - Firebase Messaging for push (the one Google dependency, chosen by the owner).
-- The session token in `EncryptedSharedPreferences` (keys in the Android Keystore).
+- The session token in private SharedPreferences, AES-GCM under a key in the Android Keystore (`session/TokenStore.kt`;
+  `EncryptedSharedPreferences` is deprecated, with all of `androidx.security:security-crypto`).
+- The hub's address is built in (`BuildConfig.HUB_URL`, production's `https://dash.orrery.run`), never typed at login:
+  a typed address could send the password to another host. Settings shows it.
 - Gradle with the Kotlin DSL and a version catalog; `minSdk` 29 (Android 10), `targetSdk` the newest at build time.
 - Building needs JDK 21 (the Android Gradle Plugin may not run on this machine's JDK 25; a Gradle toolchain pins 21)
   and the Android SDK command-line tools, neither installed here today. CI installs both itself.
@@ -63,7 +66,7 @@ the dashboard holds a cookie, the App a bearer token.
    per-name-and-address and per-address limits, the one 401 text for every failure, 429 with `Retry-After` while
    locked) and, instead of setting a cookie, answers `{ token }` (`AppSession`): a new row in `user_sessions`, stored hashed,
    expiring after `sessionDays`, the same as a cookie session.
-2. The App keeps the token in `EncryptedSharedPreferences` (see Stack) and sends it as `Authorization: Bearer
+2. The App keeps the token encrypted under an Android Keystore key (see Stack) and sends it as `Authorization: Bearer
    <token>` on every request. It never keeps the password.
 3. A failed login shows the hub's text; a 429 says how long to wait. When the second factor lands (the release after
    Users), the screen gains a code field and the post a `code`.

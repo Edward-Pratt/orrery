@@ -5,9 +5,14 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 val keystore: String? = System.getenv("ANDROID_KEYSTORE_FILE")
+// The hub the App talks to: production's, built in (never typed at login, so a password can't be sent elsewhere).
+// `-PhubUrl=https://…` builds against another; it must be https with no path.
+val hubUrl: String = providers.gradleProperty("hubUrl").getOrElse("https://dash.orrery.run")
+require(Regex("^https://[a-z0-9.-]+(:[0-9]+)?$").matches(hubUrl)) { "hubUrl must be an https origin, not $hubUrl" }
 
 android {
     namespace = "run.orrery"
@@ -22,6 +27,7 @@ android {
         targetSdk = 37
         versionName = providers.gradleProperty("versionName").getOrElse("0.0.0")
         versionCode = providers.gradleProperty("versionCode").getOrElse("1").toInt()
+        buildConfigField("String", "HUB_URL", "\"$hubUrl\"")
     }
 
     signingConfigs {
@@ -44,7 +50,11 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
+
+    // The App's unit tests decode the hub's API contract sample (hub/test/api-samples.ts), as a test resource.
+    sourceSets.getByName("test").resources.directories.add("../../hub/test/fixtures")
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
@@ -61,5 +71,11 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.ui)
     implementation(libs.activity.compose)
+    implementation(libs.lifecycle.viewmodel.compose)
+    implementation(libs.serialization.json)
+    implementation(libs.okhttp)
+    implementation(libs.okhttp.sse)
     testImplementation(libs.junit)
+    testImplementation(libs.mockwebserver)
+    testImplementation(libs.coroutines.test)
 }

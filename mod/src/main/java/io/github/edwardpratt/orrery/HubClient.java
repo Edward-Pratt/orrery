@@ -62,11 +62,13 @@ public class HubClient {
 
     /**
      * Queues a message for the hub. While disconnected only started/stopping are kept, so a hub outage never replays
-     * stale chat. The queue is bounded: when full, the oldest message is dropped.
+     * stale chat. The queue is bounded: when full, the oldest message is dropped. The flag is read under the outbox's
+     * lock, which a disconnect holds while it clears the flag and drops the rest, so no line read as connected lands
+     * after that drop and goes out on the next connection.
      */
     public void send(JsonObject msg) {
-        if (!connected && !isLifecycle(msg)) return;
         synchronized (outbox) {
+            if (!connected && !isLifecycle(msg)) return;
             if (outbox.size() >= MAX_OUTBOX) outbox.pollFirst();
             outbox.offerLast(msg);
         }
@@ -137,8 +139,10 @@ public class HubClient {
             } catch (IOException e) {
                 if (running) LOG.warn("Hub connection failed: {}", e.getMessage());
             } finally {
-                connected = false;
-                dropNonLifecycle(outbox);
+                synchronized (outbox) { // with send's check: nothing queued as connected survives the drop
+                    connected = false;
+                    dropNonLifecycle(outbox);
+                }
             }
             if (!running) return;
             try {

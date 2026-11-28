@@ -97,10 +97,15 @@ function run(): void {
       log: ({ name }) => logs.log(name),
       journal: ({ unit }) => logs.journal(unit),
       // Neither during a game update or a game settings save nor during a deploy, whose restart of the agent would cut it short.
+      // Checked again after `idle`: an update or a settings save may have begun while the deploy units were listed.
       restore: async ({ name }) => {
-        if (updates.busy) throw new Error('a game update is running');
-        if (settings.busy) throw new Error(SETTINGS_BUSY);
+        const refuse = () => {
+          if (updates.busy) throw new Error('a game update is running');
+          if (settings.busy) throw new Error(SETTINGS_BUSY);
+        };
+        refuse();
         await deploys.idle();
+        refuse();
         return saves.restore(name);
       },
       update: (req) => updates.update(req),
@@ -143,8 +148,8 @@ function run(): void {
     root: config.root,
     state: config.state,
     version,
-    // A deploy restarts the agent: neither during a game update nor during a game settings save, which it would cut short.
-    busy: () => (updates.busy ? 'a game update is running' : settings.busy ? SETTINGS_BUSY : null),
+    // A deploy restarts the agent: not during a game update, a game settings save, a restore or an upload, which it would cut short.
+    busy: () => (updates.busy ? 'a game update is running' : settings.busy ? SETTINGS_BUSY : saves.busy),
     send: (msg) => hub.deliver(msg),
   });
   const settings: GameSettings = new GameSettings({

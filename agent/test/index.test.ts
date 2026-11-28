@@ -2,7 +2,8 @@
 // RCON: both connections, the saves pushed, `started`, a `serviceAct` restart as `restart --no-block --
 // factorio.service` with `stopping` first, `agent.log` written, then `bye` on SIGTERM and exit 0; `restore`, `update`
 // and `settingsSet` refused ("a deploy is running (…)") while `list-units` shows a deploy unit activating, active,
-// reloading or deactivating, not once it failed; a `deploy` of its own release (`agent-v0.0.0`) refused, then one as
+// reloading or deactivating, not once it failed; a `deploy` of its own release (`agent-v0.0.0`) refused, and one while
+// a save upload is open ("a save is being uploaded"), then one as
 // `list-units` and `start --no-block -- orrery-agent-deploy@agent-v1.2.5.service`, and a `deploy-status.json` left at
 // start sent once as `deployResult` after its unit's `show`; game settings pushed on connect, a `settingsSet` written
 // and applied live (the reply, then the push); offline with no hub, then connecting when it listens. `check` is
@@ -85,6 +86,14 @@ test('deploy: starts its own deploy unit (the reply means started), and reports 
 
   agent.send({ type: 'deploy', id: 'd0', tag: 'agent-v0.0.0' });
   assert.deepEqual(await eventually(() => agent.lines.find((m) => m.id === 'd0'), 5000, 'the reply'), { type: 'reply', id: 'd0', ok: false, error: 'agent-v0.0.0 is already running' });
+  // An open upload holds a deploy off: its restart would cut the upload short.
+  const upload = 'c'.repeat(32);
+  agent.send({ type: 'saveUploadStart', id: 'up', upload, name: 'w.zip', size: 10, sha256: 'f'.repeat(64) });
+  assert.deepEqual(await eventually(() => agent.lines.find((m) => m.id === 'up'), 5000, 'the reply'), { type: 'reply', id: 'up', ok: true });
+  agent.send({ type: 'deploy', id: 'd-up', tag: 'agent-v1.2.5' });
+  assert.deepEqual(await eventually(() => agent.lines.find((m) => m.id === 'd-up'), 5000, 'the reply'), { type: 'reply', id: 'd-up', ok: false, error: 'a save is being uploaded' });
+  agent.send({ type: 'saveUploadCancel', id: 'uc', upload });
+  await eventually(() => agent.lines.find((m) => m.id === 'uc'), 5000, 'the reply');
   agent.send({ type: 'deploy', id: 'd1', tag: 'agent-v1.2.5' });
   assert.deepEqual(await eventually(() => agent.lines.find((m) => m.id === 'd1'), 5000, 'the reply'), { type: 'reply', id: 'd1', ok: true });
   // Before it starts one, it asks systemd for any deploy unit still running.

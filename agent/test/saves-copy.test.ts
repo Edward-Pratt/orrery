@@ -1,4 +1,4 @@
-// restore refused while active (the fake systemctl on `PATH`), for a symlinked or unlisted save, or when the server
+// a restore busy while it copies (a deploy waits); restore refused while active (the fake systemctl on `PATH`), for a symlinked or unlisted save, or when the server
 // started during the copy (written meanwhile only under its `.partial` name, nothing left behind), copying without
 // overwriting and stamped newest (2 s past a file ahead of the clock or one under 2 s behind it, else now); a restore
 // of a restored copy (ten chained) named after the original; `keep`'s copy byte for byte, 2 s older, held, the next
@@ -31,6 +31,18 @@ test('restore refuses while the unit is active: a fresh systemctl show, from the
   await sc.set({ active: 'failed', sub: 'failed', since: T0, result: 'exit-code' });
   await w.s.restore('world.zip');
   assert.equal((await readdir(w.saves)).length, 2, 'stopped (failed counts): copied');
+});
+
+test('a restore is busy while it copies, so a deploy waits; a refused one leaves nothing busy', async (t) => {
+  const w = await world(t);
+  await file(w.saves, 'world.zip', T0);
+  assert.equal(w.s.busy, null);
+  const copying = w.s.restore('world.zip');
+  assert.equal(w.s.busy, 'a restore is running', 'from the call on, before any await');
+  await copying;
+  assert.equal(w.s.busy, null);
+  await assert.rejects(w.s.restore('nope.zip'));
+  assert.equal(w.s.busy, null);
 });
 
 test('restore refuses a symlinked save and any name not listed', async (t) => {

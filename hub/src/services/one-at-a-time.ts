@@ -5,7 +5,10 @@
 // stop, and a service of no group always pass. Another server counts as up while a pack or game update runs on it
 // (`updating`: its job stops it and starts it again). `Services.act` and `now` ask it before every start, so the
 // dashboard, Discord, a pack update's start and a countdown's restart all hold to it; it reads `Services`' last
-// states (a start just run counts as `activating` until the next read) and `ServerHub`'s. Hub core.
+// states and `ServerHub`'s. `claim(id, verb, local, act)` checks and, for a local unit's start, marks it in the same
+// step, before `act`'s first await: it counts as `activating` until a read that began after the mark
+// (`readBegins`/`readDone`), so two starts asked at once, or inside one poll, can't both pass; a failed start drops it.
+// Hub core.
 
 import type { ServerSettings } from '../config.ts';
 import type { ServerHub, ServiceVerb } from '../servers/servers.ts';
@@ -23,6 +26,9 @@ export class OneAtATime {
   #updating: (serverId: string) => string | null;
   /** service id -> its server's id and group */
   #members = new Map<string, { server: string; group: string }>();
+  /** Local units started since their last read: the tick of each one's mark. */
+  #starting = new Map<string, number>();
+  #tick = 0;
 
   constructor(
     hub: Pick<ServerHub, 'get'>,
@@ -31,9 +37,38 @@ export class OneAtATime {
     updating: (serverId: string) => string | null = () => null,
   ) {
     this.#hub = hub;
-    this.#state = state;
+    this.#state = (id) => (this.#starting.has(id) ? 'activating' : state(id));
     this.#updating = updating;
     for (const s of servers) if (s.service && s.oneAtATime) this.#members.set(s.service, { server: s.id, group: s.oneAtATime });
+  }
+
+  /** Throws `OneAtATimeRefused` when `verb` would put two servers of a group up at once. */
+  check(serviceId: string, verb: ServiceVerb): void {
+    const why = this.refusal(serviceId, verb);
+    if (why !== null) throw new OneAtATimeRefused(why);
+  }
+
+  /** Runs `act` once `check` passes, a local unit's start marked with nothing in between; a failed one drops its mark. */
+  async claim(serviceId: string, verb: ServiceVerb, local: boolean, act: () => Promise<unknown>): Promise<void> {
+    this.check(serviceId, verb);
+    const mark = verb !== 'stop' && local ? ++this.#tick : undefined;
+    if (mark !== undefined) this.#starting.set(serviceId, mark);
+    try {
+      await act();
+    } catch (err) {
+      if (this.#starting.get(serviceId) === mark) this.#starting.delete(serviceId);
+      throw err;
+    }
+  }
+
+  /** A unit's read is starting: its tick, for `readDone`. */
+  readBegins(): number {
+    return ++this.#tick;
+  }
+
+  /** A read that began at `began` is done: it clears the unit's start mark only if it began after the mark. */
+  readDone(serviceId: string, began: number): void {
+    if ((this.#starting.get(serviceId) ?? Infinity) < began) this.#starting.delete(serviceId);
   }
 
   /** Why `verb` on this service would put two servers of a group up at once; null if it may go ahead. */

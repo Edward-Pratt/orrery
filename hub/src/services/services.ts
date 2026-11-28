@@ -22,7 +22,7 @@ import type { Agents } from '../agents/agents.ts';
 import type { CheckConfig, ServerSettings, ServiceConfig } from '../config.ts';
 import type { RestartScheduler } from '../servers/restarts.ts';
 import type { ServerHub, ServiceStatus, ServiceVerb } from '../servers/servers.ts';
-import { OneAtATime, OneAtATimeRefused } from './one-at-a-time.ts';
+import { OneAtATime } from './one-at-a-time.ts';
 export { OneAtATimeRefused } from './one-at-a-time.ts';
 
 /** Runs systemctl or journalctl (no shell): resolves with its output, rejects with its error output. */
@@ -79,8 +79,6 @@ export class Services {
   #timer: NodeJS.Timeout | undefined;
   #watching = false;
   #alone: OneAtATime;
-  /** Local units started since their last read: they count as activating for one at a time until then. */
-  #starting = new Set<string>();
 
   constructor(
     hub: Hub,
@@ -97,7 +95,7 @@ export class Services {
     this.#run = run;
     this.#services = new Map(services.map((s) => [s.id, s]));
     for (const s of servers) if (s.service) this.#servers.set(s.service, s.id);
-    this.#alone = new OneAtATime(hub, servers, (id) => (this.#starting.has(id) ? 'activating' : this.#states.get(id)?.state), updating);
+    this.#alone = new OneAtATime(hub, servers, (id) => this.#states.get(id)?.state, updating);
     this.#checks = checks;
     this.#agents = agents;
     for (const a of agents?.list() ?? []) {
@@ -146,17 +144,16 @@ export class Services {
     const s = this.#services.get(id)!;
     const serverId = this.#servers.get(id);
     const server = serverId === undefined ? undefined : this.#hub.get(serverId);
-    this.#refuseTwo(id, verb);
     const run = () => this.#backend(s).act(verb);
     let at: number | null = null;
     if (verb !== 'start' && server?.online && server.players.length) {
+      this.#alone.check(id, verb); // the running server's own restart or stop: it passes, and nothing starts now
       if (this.#restarts.pending(server.id)) throw new CountdownRunning(server.name);
       // systemctl stop, not the game's own stop: systemd's Restart=always must not bring the server back.
       this.#restarts.schedule(server.id, CLEAN_STOP_MINUTES, by, byName, { stop: verb === 'stop', fire: run });
       at = this.#restarts.pending(server.id)!.at;
     } else {
-      await run();
-      this.#started(id, verb);
+      await this.#alone.claim(id, verb, !this.#agentOf.has(id), run);
     }
     this.#hub.audit(by, `service ${verb}`, id, at === null ? s.unit : `${s.unit}, after a ${CLEAN_STOP_MINUTES} min countdown`);
     return at;
@@ -170,21 +167,8 @@ export class Services {
   async now(id: string, verb: ServiceVerb, by: string): Promise<void> {
     const s = this.#services.get(id);
     if (!s) throw new Error(`no service ${id}`);
-    this.#refuseTwo(id, verb);
-    await this.#backend(s).act(verb);
-    this.#started(id, verb);
+    await this.#alone.claim(id, verb, !this.#agentOf.has(id), () => this.#backend(s).act(verb));
     this.#hub.audit(by, `service ${verb}`, id, s.unit);
-  }
-
-  /** Throws `OneAtATimeRefused` when `verb` would put two servers of a `oneAtATime` group up at once. */
-  #refuseTwo(id: string, verb: ServiceVerb): void {
-    const why = this.#alone.refusal(id, verb);
-    if (why !== null) throw new OneAtATimeRefused(why);
-  }
-
-  /** A local unit just started counts as activating until its next read, so a second start can't slip in before it. */
-  #started(id: string, verb: ServiceVerb): void {
-    if (verb !== 'stop' && !this.#agentOf.has(id)) this.#starting.add(id);
   }
 
   list(): ServiceStatus[] {
@@ -260,6 +244,7 @@ export class Services {
   }
 
   async #read(s: ServiceConfig): Promise<void> {
+    const began = this.#alone.readBegins();
     let out: string;
     try {
       out = await this.#run('systemctl', ['show', '--property=ActiveState,SubState', '--', s.unit]);
@@ -268,7 +253,7 @@ export class Services {
       return;
     }
     const prop = (key: string) => new RegExp(`^${key}=(.*)$`, 'm').exec(out)?.[1] ?? 'unknown';
-    this.#starting.delete(s.id);
+    this.#alone.readDone(s.id, began);
     this.#set(s, { state: prop('ActiveState'), sub: prop('SubState') });
   }
 

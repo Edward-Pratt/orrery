@@ -99,3 +99,13 @@ test('while a pack update runs on one server of the group, the other is refused 
   await services.act('gtnh', 'start', 'pack', 'pack'); // the job's own start, at its gate
   assert.equal(ran.length, 1);
 });
+
+test('two starts asked at once: one runs, the other is refused before either systemctl returns', async (t) => {
+  const { services, units, online, ran } = await world(t);
+  online.gtnh = false;
+  units['gtnh.service'] = 'inactive';
+  await services.read('gtnh');
+  const both = await Promise.allSettled([services.act('astral', 'start', 'web:alex', 'alex'), services.act('gtnh', 'start', 'web:bo', 'bo')]);
+  assert.deepEqual(both.map((r) => r.status), ['fulfilled', 'rejected']);
+  assert.equal(ran.length, 1);
+});

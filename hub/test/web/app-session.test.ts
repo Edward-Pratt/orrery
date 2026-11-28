@@ -85,6 +85,8 @@ test('a bearer write skips the Origin check but still needs JSON; a cookie write
   assert.equal((await logout({ cookie, ...JSON_ONLY })).status, 403);
   assert.equal((await logout({ ...bearer(token), 'content-type': 'text/plain' })).status, 415);
   assert.equal((await logout({ ...bearer('not-a-session'), ...JSON_ONLY })).status, 401);
+  assert.equal((await logout({ authorization: 'Basic eDp5', cookie, ...JSON_ONLY })).status, 401); // never the cookie
+  assert.equal((await me(web, { cookie })).status, 200);
   const out = await logout({ ...bearer(token), ...JSON_ONLY });
   assert.equal(out.status, 204);
   assert.deepEqual(out.headers.getSetCookie(), []); // a bearer session has no cookie to clear

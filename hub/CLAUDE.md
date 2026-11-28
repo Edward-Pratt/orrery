@@ -145,8 +145,10 @@ Runtime: `discord.js`, and `hono` with its Node adapter `@hono/node-server` (web
   don't hold themself; `owner` is granted, and roles edited, by owners only; the last owner stays. The dashboard
   hiding a button is never the check. Every request but GET/HEAD (the login and logout too) must also carry `Origin`
   = the public URL's origin (else 403) and a JSON content type (else 415): CSRF, alongside SameSite=Lax. A request
-  with an `Authorization` header, and the App's login, need only the JSON: a browser never sends that header on its
-  own, nor cross-site without a CORS preflight, which is never answered, and the App's login sets no cookie. The one
+  with an `Authorization` header, and the App's login, need only the JSON. That is safe only because such a request
+  is never logged in by its cookie (a header that isn't a live Bearer token is 401, never a fallback to the cookie)
+  and the App's login sets no cookie: a browser can attach `Authorization` itself (Basic credentials), so never add
+  that fallback. The one
   exception to JSON is an upload's chunk, `PUT /api/uploads/:upload` (exactly that method and path), which takes only
   `application/octet-stream` (no cross-site form can send it); its Origin is checked all the same (but for a bearer one). Chat from the
   dashboard goes through `ServerHub.say` like Discord's, under the name its user's Discord id linked (owners set it).

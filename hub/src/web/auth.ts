@@ -1,7 +1,8 @@
 // Web login and sessions (`authRoutes`, registered by `webApi` right after the reads without a session). First the
 // CSRF check (Origin and a JSON content type on everything but GET/HEAD; an upload's chunk is raw bytes), so the login
-// gets it too; a request with an `Authorization` header (the App's: no browser sends one cross-site without a CORS
-// preflight, which is never answered) and the App's login need no Origin, only JSON. Then, without a session:
+// gets it too; a request with an `Authorization` header (the App's) and the App's login need no Origin, only JSON. That
+// holds only because such a request is never logged in by its cookie (a bad header is 401, never a cookie fallback)
+// and the App's login sets none: keep both, or the skip is a CSRF hole. Then, without a session:
 // `POST /api/login` (`LoginRequest`: 204 and the `session` cookie; 401 "Wrong
 // username or password" for an unknown name, a wrong password, a user without one and a disabled user alike; 429
 // with `Retry-After` while `LoginLimit` locks the name from that address, or the address, and while `MAX_VERIFYING`

@@ -11,12 +11,13 @@ set -euo pipefail
 GTNH_DIR=${GTNH_DIR:-/home/opc/GTNH}
 BACKUP_DIR=${BACKUP_DIR:-$GTNH_DIR/backups}
 GTNH_SERVICE=${GTNH_SERVICE:-gtnh}
-NAME_RE='^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}.*\.zip$' # as hub/src/backups/backups.ts
+# As hub/src/backups/backups.ts: ServerUtilities' names, or FTB Backups 2's unpadded <y>-<m>-<d>_<h>-<m>-<s>.
+NAME_RE='^([0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}|[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}_[0-9]{1,2}-[0-9]{1,2}-[0-9]{1,2}).*\.zip$'
 
 die() { echo "restore-backup: $*" >&2; exit 1; }
 
-backups() { # newest first (names are timestamps)
-  find "$BACKUP_DIR" -maxdepth 1 -type f -printf '%f\n' 2>/dev/null | grep -E "$NAME_RE" | sort -r || true
+backups() { # newest first, by modification time (FTB Backups 2's unpadded names don't sort as text)
+  find "$BACKUP_DIR" -maxdepth 1 -type f -printf '%T@ %f\n' 2>/dev/null | sort -rn | cut -d' ' -f2- | grep -E "$NAME_RE" || true
 }
 
 unit_state() { # sets LOAD and STATE; key=value lines, as systemctl show orders properties its own way

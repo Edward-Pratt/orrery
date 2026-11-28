@@ -25,7 +25,7 @@ else
       hub/src/updates/factorio-thumbs.ts) hub=true agent=true ;;
       hub/*) hub=true ;;
       web/*) web=true ;;
-      mod/*) mod=true ;;
+      mod/* | mod-fabric/*) mod=true ;; # the Fabric build compiles mod/'s Minecraft-free classes too
       agent/*) agent=true ;;
       factorio/*) factorio=true ;;
       deploy/*) deploy=true ;;

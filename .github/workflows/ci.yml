@@ -95,10 +95,14 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: 25
+          java-version: | # 21 for the Fabric build's toolchain (Minecraft 1.18.2), 25 last: the default, for mod/
+            21
+            25
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       - run: ./gradlew spotlessCheck build
-      - run: bash ../.github/mod-jars.sh . dist
+      - run: ./gradlew build
+        working-directory: mod-fabric
+      - run: bash ../.github/mod-jars.sh dist . ../mod-fabric
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mod-jar

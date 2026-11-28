@@ -72,6 +72,7 @@ export class Saves extends EventEmitter<{ saves: [SavesMsg]; backup: [BackupResu
   #held = new Set<string>();
   #uploads = new Map<string, Upload>();
   #restoring = 0; // restores copying now
+  #storing = 0; // uploads being checked and stored (`uploadEnd`, out of the uploads map by then)
   /** What the copy and upload flows read of this, live. */
   #ctx: CopyCtx & UploadCtx;
 
@@ -212,10 +213,10 @@ export class Saves extends EventEmitter<{ saves: [SavesMsg]; backup: [BackupResu
     return restoreSave(this.#ctx, name).finally(() => this.#restoring--);
   }
 
-  /** What a deploy, whose restart of the agent would cut it short, must wait for: a restore copying, or an open upload. */
+  /** What a deploy, whose restart of the agent would cut it short, must wait for: a restore copying, an upload open or being stored. */
   get busy(): string | null {
     if (this.#restoring > 0) return 'a restore is running';
-    return this.#uploads.size > 0 ? 'a save is being uploaded' : null;
+    return this.#uploads.size > 0 || this.#storing > 0 ? 'a save is being uploaded' : null;
   }
 
   /** A game update's held copy of the listed save `name` for its rollback; resolves with its name (`keepSave`). */
@@ -235,7 +236,8 @@ export class Saves extends EventEmitter<{ saves: [SavesMsg]; backup: [BackupResu
 
   /** Ends an upload (`saveUploadEnd`): checked, then stored as `uploadedName`; resolves with that name. */
   uploadEnd(id: string, installed: string | undefined): Promise<string> {
-    return uploadEnd(this.#ctx, id, installed);
+    this.#storing++; // before the first await, as `restore`'s count: the check and the store are the longest part
+    return uploadEnd(this.#ctx, id, installed).finally(() => this.#storing--);
   }
 
   /** Drops an upload (`saveUploadCancel`, or the hub giving up). Nothing to drop is fine. */

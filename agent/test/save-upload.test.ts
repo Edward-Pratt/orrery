@@ -142,7 +142,10 @@ test('an upload arrives in order and is stored as uploaded-<time>-<name>.zip, 2 
   assert.ok((await readdir(dir)).includes(`.upload-${ID}.zip.partial`));
   assert.deepEqual((await saves.list()).saves.map((s) => s.name), ['world.zip'], 'a partial upload is no save');
   await send(saves, bytes);
-  const name = await saves.uploadEnd(ID, '2.1.24');
+  const storing = saves.uploadEnd(ID, '2.1.24');
+  assert.equal(saves.busy, 'a save is being uploaded', 'still busy while it is checked and stored');
+  const name = await storing;
+  assert.equal(saves.busy, null);
   assert.match(name, /^uploaded-\d{8}T\d{6}Z-Base-Game\.zip$/);
   assert.deepEqual((await readdir(dir)).sort(), [name, 'world.zip'].sort(), 'the partial file is gone');
   assert.equal((await stat(join(dir, name))).mtimeMs, newest - 2000, 'never the newest: a start loads it only through a restore');

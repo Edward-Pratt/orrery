@@ -54,6 +54,8 @@ const handle = await startHub(config, {
   github: github && githubToken ? githubReader(github.repo, githubToken) : undefined,
   githubToken: githubToken || undefined,
   factorioAccount,
+  // The Firebase service account's key, for the App's push (/etc/orrery-fcm.env, read only by the hub's unit).
+  fcmAccount: process.env.FCM_SERVICE_ACCOUNT || undefined,
   nodeIndex: fetch,
 });
 

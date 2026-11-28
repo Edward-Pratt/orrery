@@ -1,10 +1,12 @@
 // `integrations.web`'s own check, called by `validateConfig`: an object with the port, an https `publicUrl` with no
-// path, positive `sessionDays`, and the optional `status` (`servers`: a non-empty list of server ids, each once). The
+// path, positive `sessionDays`, the optional `status` (`servers`: a non-empty list of server ids, each once) and
+// `push` (`projectId`: a Firebase project id, `PROJECT_ID`). The
 // Discord login's keys (`OLD_KEYS`: `clientId`, `guildId`, `adminRoleId`) are ignored for one release, the Rollback
 // window, with a warning from `resolveWeb` (which `loadConfig` calls, defaulting `sessionDays` to 7). Hub core, offline.
 
 import { isObj, type Checks } from '../config-check.ts';
 import type { WebIntegration } from '../config.ts';
+import { PROJECT_ID } from '../push/fcm.ts';
 
 /** The Discord login's keys: a hub rolled back to before Users still needs them, so they warn rather than fail. */
 export const OLD_KEYS = ['clientId', 'guildId', 'adminRoleId'] as const;
@@ -14,7 +16,13 @@ export function resolveWeb(web: WebIntegration, warn: (line: string) => void = c
   for (const key of OLD_KEYS) {
     if (Object.hasOwn(web, key)) warn(`integrations.web: "${key}" is no longer used (dashboard logins are local Users): remove it after the Rollback window`);
   }
-  return { listenPort: web.listenPort, publicUrl: web.publicUrl, sessionDays: web.sessionDays ?? 7, ...(web.status && { status: web.status }) };
+  return {
+    listenPort: web.listenPort,
+    publicUrl: web.publicUrl,
+    sessionDays: web.sessionDays ?? 7,
+    ...(web.status && { status: web.status }),
+    ...(web.push && { push: { projectId: web.push.projectId } }),
+  };
 }
 
 /** Checks `integrations.web` (`web`, undefined when it is off) against the server ids (`ids`, undefined when `servers` itself is broken). */
@@ -31,6 +39,15 @@ export function checkWeb(c: Checks, web: unknown, ids: Set<string> | undefined):
     }
     num(web, 'sessionDays', where, (n) => n > 0, 'a positive number');
     if (web.status !== undefined) checkStatus(c, web.status, ids);
+    if (web.push !== undefined) checkPush(c, web.push);
+  }
+}
+
+/** The App's push: a Firebase project id, which goes in FCM's send URL. */
+function checkPush({ err }: Checks, push: unknown): void {
+  if (!isObj(push)) return void err('integrations.web', '"push" must be an object');
+  if (typeof push.projectId !== 'string' || !PROJECT_ID.test(push.projectId)) {
+    err('integrations.web.push', '"projectId" must be a Firebase project id: 6 to 30 lowercase letters, digits and hyphens');
   }
 }
 

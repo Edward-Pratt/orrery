@@ -18,6 +18,7 @@ import { dirname, join } from 'node:path';
 import type { AuditEntry, HostSample } from '../servers/servers.ts';
 import type { AuditRow, DeployOutcome, DeployRow } from '../types.ts';
 import { UsersStore } from '../users/store.ts';
+import { Devices } from '../push/devices.ts';
 import { LibraryDb } from './db-library.ts';
 import { FeedStore } from './feed-store.ts';
 
@@ -40,11 +41,14 @@ export class Db extends LibraryDb {
   readonly users: UsersStore;
   /** The live feed's chat and console, on the same database (`feed-store.ts`). */
   readonly feed: FeedStore;
+  /** The App's phones, on the same database (`push/devices.ts`; their table is `users/store.ts`'s). */
+  readonly devices: Devices;
 
   constructor(path: string, timeout = 0) {
     super(path, timeout);
     this.users = new UsersStore(this.handle);
     this.feed = new FeedStore(this.handle);
+    this.devices = new Devices(this.handle);
   }
 
   /** The portal mod updates last posted for a server (`name@version` keys) and when; null before the first. */

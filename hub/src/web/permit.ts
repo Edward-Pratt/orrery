@@ -68,6 +68,8 @@ export const RULES: readonly Rule[] = [
   ['PUT', '/me/password', 'session'],
   ['POST', '/me/logout-all', 'session'],
   ['POST', '/logout', 'session'],
+  ['POST', '/app/devices', 'session'],
+  ['DELETE', '/app/devices', 'session'],
 ];
 
 /** What `need` lacks for the request's user, as the 403's text; undefined when it is met. */

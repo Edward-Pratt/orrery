@@ -168,6 +168,7 @@ export function authRoutes(app: Hono<Env>, web: WebIntegration, { users, session
     const { user, grants } = found;
     c.set('user', { id: user.id, username: user.username, owner: isOwner(grants), permissions: permissionsOf(grants), discordId: user.discordId, grants });
     c.set('session', session);
+    c.set('bearer', bearerOf(c) !== undefined);
     await next();
   });
   app.get('/me', (c) => {

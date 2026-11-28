@@ -109,7 +109,10 @@ the hub warns at start, the catalog still answers, and every game update is refu
 root-only `/etc/orrery-factorio-account.env`, read by `orrery-hub.service` alone through its
 `EnvironmentFile=-/etc/orrery-factorio-account.env` (the leading `-`: a hub without the file starts; `test-deploy.sh` checks
 that no other unit names it): the deploy units load `/etc/orrery.env`, and their `pnpm install` must never see the account.
-Never commit them or put them in `config.json`. `FACTORIO_API_KEY` (the mod portal, with "Publish Mods" and "Upload Mods") is a GitHub repo secret, read only by
+Never commit them or put them in `config.json`. `FCM_SERVICE_ACCOUNT` (the Firebase service account's key, its JSON in base64,
+for the Android App's push with `integrations.web.push`) lives in the root-only `/etc/orrery-fcm.env`, read the same way by
+`orrery-hub.service` alone (`EnvironmentFile=-`; `test-deploy.sh` checks no other unit names it); the hub sends Google only
+the JWT it signs, never the key, and logs none of it. `FACTORIO_API_KEY` (the mod portal, with "Publish Mods" and "Upload Mods") is a GitHub repo secret, read only by
 `release.yml`'s portal step.
 On an Agent's Host, setup writes the root-only `/etc/orrery-agent.env` (`ORRERY_AGENT_TOKEN`, the Agent's token from the hub's
 `config.json`; read by `orrery-agent.service`) and `/etc/orrery-factorio.env` (`RCON_PASSWORD`; read by the Agent's unit and the

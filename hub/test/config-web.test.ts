@@ -48,3 +48,18 @@ test('loadConfig defaults web sessions to 7 days, and warns of each Discord logi
     ['clientId', 'guildId', 'adminRoleId'].map((key) => `integrations.web: "${key}" is no longer used (dashboard logins are local Users): remove it after the Rollback window`),
   );
 });
+
+test('integrations.web.push needs a Firebase project id; loadConfig keeps it', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'config-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const { integrations, ...c } = valid(dir);
+  const check = (push: unknown) => validateConfig({ ...c, integrations: { ...integrations, web: { ...WEB, push } } });
+  assert.deepEqual(check({ projectId: 'orrery-12345' }), []);
+  assert.deepEqual(check('orrery'), ['integrations.web: "push" must be an object']);
+  for (const projectId of [undefined, 'Orrery-app', 'short', 'orrery/../x', 'orrery-app-', `o${'a'.repeat(30)}`]) {
+    assert.deepEqual(check({ projectId }), ['integrations.web.push: "projectId" must be a Firebase project id: 6 to 30 lowercase letters, digits and hyphens'], String(projectId));
+  }
+  const path = join(dir, 'config.json');
+  await writeFile(path, JSON.stringify({ ...c, integrations: { ...integrations, web: { ...WEB, push: { projectId: 'orrery-12345', extra: 1 } } } }));
+  assert.deepEqual(loadConfig(path).integrations.web?.push, { projectId: 'orrery-12345' });
+});

@@ -2,7 +2,9 @@
 // (`users`, `roles` (`permissions` as JSON, unknown names dropped on read), `grants` (`servers` as JSON, null for
 // every server), `invites` (stored as `hashToken` of the link's token, like a session; `takeInvite` uses one up as it
 // reads it)), and the dashboard's login
-// sessions (`user_sessions`, stored hashed, each a user's id and its expiry; `pruneSessions` nightly, from `Db`). The
+// sessions (`user_sessions`, stored hashed, each a user's id and its expiry; `pruneSessions` nightly, from `Db`), with
+// the App's phones (`app_devices`, one per session, read and written by `push/devices.ts`): every session delete here
+// deletes the devices it leaves without a session, in the same statement run, so a device never outlives its session. The
 // Discord login's `web_sessions` and `web_session_checks` are read and written no more, only pruned as they expire,
 // and never dropped: a hub rolled back past Users reads them, and must not find a User's session there (it would take
 // any one, a Viewer's too, for an admin's), so Users' sessions live in a table it doesn't know. Session writes never
@@ -45,6 +47,7 @@ export class UsersStore {
       CREATE TABLE IF NOT EXISTS invites (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires INTEGER NOT NULL, by TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS user_sessions (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS user_sessions_user ON user_sessions (user_id);
+      CREATE TABLE IF NOT EXISTS app_devices (session_id TEXT PRIMARY KEY, fcm_token TEXT NOT NULL UNIQUE, name TEXT NOT NULL, created INTEGER NOT NULL);
     `);
   }
 
@@ -213,6 +216,7 @@ export class UsersStore {
   /** Every session of a user but `keep` (a hashed session id): a password change keeps the one it was made from. */
   deleteSessionsOf(userId: string, keep = ''): void {
     this.#db.prepare('DELETE FROM user_sessions WHERE user_id = ? AND id <> ?').run(userId, keep);
+    this.#db.prepare(ORPHAN_DEVICES).run();
   }
 
   /** Session writes never throw: a database error (disk full, locked) is logged instead of taking the hub down. */
@@ -237,14 +241,18 @@ export class UsersStore {
 
   deleteSession(id: string): void {
     this.#write('delete session', 'DELETE FROM user_sessions WHERE id = ?', id);
+    this.#write('delete its devices', ORPHAN_DEVICES);
   }
 
   /** Nightly: expired sessions, Users' and the Discord login's (with their checks). */
   pruneSessions(now: number): void {
     this.#write('prune sessions', 'DELETE FROM user_sessions WHERE expires <= ?', now);
+    this.#write('prune devices', ORPHAN_DEVICES);
     this.#write('prune web sessions', 'DELETE FROM web_sessions WHERE expires <= ?', now);
     this.#write('prune web session checks', 'DELETE FROM web_session_checks WHERE id NOT IN (SELECT id FROM web_sessions)');
   }
 }
 
+/** The App's devices whose session is gone. */
+const ORPHAN_DEVICES = 'DELETE FROM app_devices WHERE session_id NOT IN (SELECT id FROM user_sessions)';
 const OWNER = "g.role_id = 'owner' AND g.servers IS NULL AND u.disabled = 0 AND u.password IS NOT NULL";

@@ -91,6 +91,8 @@ export type WebIntegration = {
   sessionDays: number;
   /** The Status page's servers, by id, in the order shown; without it there is no Status page. */
   status?: { servers: string[] };
+  /** Push to the App's phones through this Firebase project (with `FCM_SERVICE_ACCOUNT`); without it, none. */
+  push?: { projectId: string };
 };
 
 /** A URL requested every `intervalSeconds`; up means HTTP 2xx within the request timeout. May name its service. */

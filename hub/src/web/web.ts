@@ -20,6 +20,8 @@ import type { CheckStatus, Integrations } from '../api.ts';
 import type { Checks } from '../services/checks.ts';
 import type { Deploys } from '../updates/deploys.ts';
 import { authRoutes, sessionUser } from './auth.ts';
+import { appRoutes } from './web-app.ts';
+import type { Devices } from '../push/devices.ts';
 import { permitRoutes } from './permit.ts';
 import { actor, jsonBody, type SessionUser } from './request.ts';
 import { usersRoutes } from './web-users.ts';
@@ -57,7 +59,7 @@ import type { Services } from '../services/services.ts';
 import type { ServerHub } from '../servers/servers.ts';
 import type { Stats } from '../stats/stats.ts';
 
-export type Env = { Variables: { user: SessionUser; session: string; permitted: boolean; body: Record<string, unknown> } };
+export type Env = { Variables: { user: SessionUser; session: string; bearer: boolean; permitted: boolean; body: Record<string, unknown> } };
 
 /** What the API reads from; `db` only for its own sessions. The host, checks and services only when they are on. */
 export type WebDeps = {
@@ -98,11 +100,14 @@ export type WebDeps = {
   uploads?: Uploads;
   /** With packs. */
   library?: Library;
+  /** The App's phones, and whether push sends (`integrations.web.push` and its key). */
+  devices: Devices;
+  push: boolean;
   integrations: Config['integrations'];
 };
 
 /** The HTTP API under /api: logins, sessions, and every other route behind a session and its permissions. */
-export function webApi(web: WebIntegration, { db, users, roles, live, hub, stats, restarts, lag, checks, hosts, agents, services, restores, deploys, packs, gameUpdates, modUpdates, modsZip, moderation, gameSettings, saveUploads, uploads, library, integrations }: WebDeps) {
+export function webApi(web: WebIntegration, { db, users, roles, live, hub, stats, restarts, lag, checks, hosts, agents, services, restores, deploys, packs, gameUpdates, modUpdates, modsZip, moderation, gameSettings, saveUploads, uploads, library, devices, push, integrations }: WebDeps) {
   // New server installs a library pack (packs) with the Mod from GitHub's releases (deploys).
   const newServer = Boolean(packs && library && deploys);
   const app = new Hono<Env>().basePath('/api');
@@ -111,6 +116,7 @@ export function webApi(web: WebIntegration, { db, users, roles, live, hub, stats
   authRoutes(app, web, { users, sessions: db.users, limit: new LoginLimit() });
   permitRoutes(app, (id) => services?.serverOf(id));
   usersRoutes(app, { users, roles, publicUrl: web.publicUrl });
+  appRoutes(app, { devices, push });
   app.get('/integrations', (c) =>
     c.json({
       minecraft: !!integrations.minecraft,

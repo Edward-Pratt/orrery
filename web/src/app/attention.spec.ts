@@ -4,8 +4,10 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import type { CheckStatus, DeploysAnswer, Integrations, Me, ServerCard, ServiceStatus } from '@hub/api';
 import { App } from './app';
+import { Attention } from './attention';
 import { BackupProgress } from './servers/backup-progress';
 import { FETCH } from './events';
+import { Session } from './session';
 import { dialogButton, fakeEvents, OWNER, settle, VIEWER } from './testing';
 
 const ALEX: Me = OWNER;
@@ -250,6 +252,31 @@ describe('the attention strip', () => {
     await render();
     expect(lines()).toEqual(['GTNH is backing up']);
     events.push(1, { serverId: 'gtnh', type: 'notice', severity: 'good', kind: 'backupFinished', detail: 'done' });
+    await render();
+    expect(lines()).toEqual([]);
+  });
+
+  it('starts again after a logout and a login in the same tab: cleared, fetched anew, the new stream followed', async () => {
+    const { backend, events, render, lines } = await open([card('a', { online: false })]);
+    expect(lines()).toHaveLength(1);
+    const session = TestBed.inject(Session);
+    session.lost(); // as a 401 does
+    await render();
+    expect(TestBed.inject(Attention).items()).toEqual([]);
+    const streams = events.requests.length;
+    session.user.set(ALEX); // logged in again, no reload
+    await render();
+    backend.match('/api/integrations').forEach((r) => r.flush(ALL));
+    await settle();
+    backend.expectOne('/api/servers').flush([card('b', { lagging: true })]);
+    backend.expectOne('/api/services').flush([]);
+    backend.expectOne('/api/checks').flush([]);
+    await render();
+    expect(lines()).toEqual(['B is lagging']);
+    expect(events.requests.length).toBeGreaterThan(streams);
+    events.push(1, { serverId: 'b', type: 'notice', severity: 'info', kind: 'lagRecovered' } as never);
+    await new Promise((r) => setTimeout(r, 80));
+    backend.expectOne('/api/servers').flush([card('b')]);
     await render();
     expect(lines()).toEqual([]);
   });

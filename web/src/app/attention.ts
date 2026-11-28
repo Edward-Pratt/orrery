@@ -1,6 +1,6 @@
 // `Attention`: what needs a human now (#60's rules), built from the server cards (with minecraft or agents on),
-// services, checks and (with GitHub on) `/api/deploys` it fetches once logged in (each only with its integration on)
-// and keeps current from the live stream; items can't be dismissed, they leave when the condition clears. An offline
+// services, checks and (with GitHub on) `/api/deploys` it fetches on each login (each only with its integration on)
+// and keeps current from the live stream until the logout, which clears them; items can't be dismissed, they leave when the condition clears. An offline
 // server whose service runs says the mod is not connected (a factorio server: its Agent is not connected or RCON
 // doesn't answer, which the card can't tell apart). `AttentionStrip`: one amber line per item with its fix
 // (Start/Restart through `ServiceControl`, Cancel a restart, a card's `packUpdate.rolledBack` linking to the Pack
@@ -17,7 +17,7 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import type { CheckStatus, DeploysAnswer, Game, Permission, ServerCard, ServiceStatus } from '@hub/api';
 import { HlmButton } from '@spartan-ng/helm/button';
-import { catchError, debounceTime, EMPTY, filter, of, skip, startWith, Subject, switchMap, take } from 'rxjs';
+import { catchError, debounceTime, defer, distinctUntilChanged, EMPTY, map, merge, type Observable, of, skip, startWith, Subject, switchMap, take, tap } from 'rxjs';
 import { Feedback } from './feedback';
 import { overdue, releaseRows } from './host/release-rows';
 import { LiveEvents, ofTarget } from './events';
@@ -58,7 +58,6 @@ export class Attention {
   readonly #feedback = inject(Feedback);
   readonly #control = inject(ServiceControl);
   readonly #progress = inject(BackupProgress);
-  readonly #destroyRef = inject(DestroyRef);
   readonly #events = inject(LiveEvents);
   readonly #cards = signal<ServerCard[]>([]);
   readonly #services = signal<ServiceStatus[]>([]);
@@ -149,44 +148,63 @@ export class Attention {
 
   constructor() {
     const on$ = inject(Integrations).on$;
-    // Only once logged in, and only for the integrations that are on.
+    // On each login, for the integrations that are on; a logout (or a 401's `lost`) stops it all and clears what it kept,
+    // so logging in again in the same tab starts the fetches and the stream afresh.
     toObservable(inject(Session).user)
       .pipe(
-        filter(Boolean),
-        take(1),
-        switchMap(() => on$.pipe(catchError(() => of(undefined)))),
-        take(1),
+        map(Boolean),
+        distinctUntilChanged(),
+        switchMap((loggedIn) =>
+          loggedIn
+            ? on$.pipe(
+                catchError(() => of(undefined)),
+                take(1),
+                switchMap((on) => (on ? this.#watch(on) : EMPTY)),
+              )
+            : defer(() => (this.#clear(), EMPTY)),
+        ),
         takeUntilDestroyed(),
       )
-      .subscribe((on) => on && this.#start(on));
+      .subscribe();
   }
 
-  #start(on: { minecraft: boolean; agents: boolean; systemd: boolean; checks: boolean; github: boolean; host: boolean }): void {
+  #clear(): void {
+    this.#cards.set([]);
+    this.#services.set([]);
+    this.#checks.set([]);
+    this.#deploys.set(null);
+  }
+
+  /** Everything kept current while logged in, as one observable: unsubscribing stops it all. */
+  #watch(on: { minecraft: boolean; agents: boolean; systemd: boolean; checks: boolean; github: boolean; host: boolean }): Observable<unknown> {
     // Debounced: the stream's replay can hold many changes at once.
     const fetching = <T>(refetch: Subject<void>, url: string, into: (v: T) => void) =>
-      refetch
-        .pipe(debounceTime(50), startWith(undefined), switchMap(() => this.#http.get<T>(url).pipe(catchError(() => EMPTY))), takeUntilDestroyed(this.#destroyRef))
-        .subscribe(into);
+      refetch.pipe(debounceTime(50), startWith(undefined), switchMap(() => this.#http.get<T>(url).pipe(catchError(() => EMPTY))), tap(into));
+    const parts: Observable<unknown>[] = [];
     // Servers come and go with a game connection: a Mod's (minecraft) or an Agent's (agents).
-    if (on.minecraft || on.agents) fetching<ServerCard[]>(this.#refetchCards, '/api/servers', (v) => this.#cards.set(v));
+    if (on.minecraft || on.agents) parts.push(fetching<ServerCard[]>(this.#refetchCards, '/api/servers', (v) => this.#cards.set(v)));
     // A restore sends no event, but ends a pack rollback's offer: the cards are fetched again when one starts or ends.
-    this.#running$.pipe(skip(1), takeUntilDestroyed(this.#destroyRef)).subscribe(() => this.#refetchCards.next());
-    if (on.systemd) fetching<ServiceStatus[]>(this.#refetchServices, '/api/services', (v) => this.#services.set(v));
+    parts.push(this.#running$.pipe(skip(1), tap(() => this.#refetchCards.next())));
+    if (on.systemd) parts.push(fetching<ServiceStatus[]>(this.#refetchServices, '/api/services', (v) => this.#services.set(v)));
     // Releases live on the Host page: without it an item would link nowhere.
-    if (on.github && on.host) fetching<DeploysAnswer>(this.#refetchDeploys, '/api/deploys', (v) => this.#deploys.set(v));
-    if (on.checks) this.#http.get<CheckStatus[]>('/api/checks').pipe(catchError(() => EMPTY)).subscribe((v) => this.#checks.set(v));
-    this.#events.all$.pipe(takeUntilDestroyed(this.#destroyRef))
-      .subscribe((live) => {
-        const { event } = live;
-        this.#progress.seen(live);
-        if (ofTarget('service')(live) && event.type === 'state') {
-          this.#refetchServices.next();
-          this.#refetchCards.next(); // a card carries its service's state
-        } else if (ofTarget('check')(live) && event.type === 'checked') {
-          this.#checks.update((checks) => checks.map((c) => (c.id === event.id ? event.status : c)));
-        } else if (ofTarget('deploy')(live)) this.#refetchDeploys.next();
-        else if (changesCard(event)) this.#refetchCards.next();
-      });
+    if (on.github && on.host) parts.push(fetching<DeploysAnswer>(this.#refetchDeploys, '/api/deploys', (v) => this.#deploys.set(v)));
+    if (on.checks) parts.push(this.#http.get<CheckStatus[]>('/api/checks').pipe(catchError(() => EMPTY), tap((v) => this.#checks.set(v))));
+    parts.push(
+      this.#events.all$.pipe(
+        tap((live) => {
+          const { event } = live;
+          this.#progress.seen(live);
+          if (ofTarget('service')(live) && event.type === 'state') {
+            this.#refetchServices.next();
+            this.#refetchCards.next(); // a card carries its service's state
+          } else if (ofTarget('check')(live) && event.type === 'checked') {
+            this.#checks.update((checks) => checks.map((c) => (c.id === event.id ? event.status : c)));
+          } else if (ofTarget('deploy')(live)) this.#refetchDeploys.next();
+          else if (changesCard(event)) this.#refetchCards.next();
+        }),
+      ),
+    );
+    return merge(...parts);
   }
 
   #cancelRestart({ id, name }: ServerCard): void {

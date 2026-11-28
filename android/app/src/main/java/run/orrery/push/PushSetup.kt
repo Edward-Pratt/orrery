@@ -1,9 +1,8 @@
 // What push needs from the phone (`PushSetup`): whether this build has Firebase (`available`: false without
 // google-services.json, app/build.gradle.kts), whether notifications are on for this phone (`enabled`, the App's own
 // switch, on by default) and allowed by Android (`permitted`: POST_NOTIFICATIONS from Android 13), whether the App
-// asked for that already, the FCM token, and the name the hub shows for this phone (its model, at most 64). The token
-// comes as Firebase Messaging 26 gives it: `register()` asks, and the service's `onRegistered` hands it to `received`
-// (`getToken` and `onNewToken` are deprecated); the last one is kept in this phone's private preferences.
+// asked for that already, the FCM token (`getToken`; why the deprecated one, at `token`), and the name the hub shows
+// for this phone (its model, at most 64).
 package run.orrery.push
 
 import android.Manifest
@@ -13,11 +12,7 @@ import android.os.Build
 import androidx.core.content.edit
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeout
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -41,21 +36,19 @@ class PushSetup(private val context: Context) {
 
     val deviceName: String = "${Build.MANUFACTURER} ${Build.MODEL}".replace(Regex("\\p{Cntrl}"), "").trim().take(64).ifBlank { "Android phone" }
 
-    private val latest = MutableStateFlow(prefs.getString("token", null))
-
-    /** The service's `onRegistered`: FCM's token for this phone, new or the same. */
+    /** The service's `onNewToken`: FCM's token for this phone changed (the next registration sends it). */
     fun received(token: String) {
         prefs.edit { putString("token", token) }
-        latest.value = token
     }
 
-    /** Asks FCM to register this phone, and waits (at most 30 s) for its token, the kept one if FCM has given one. */
-    suspend fun token(): String {
-        suspendCancellableCoroutine { done ->
-            FirebaseMessaging.getInstance().register().addOnCompleteListener { task ->
-                if (task.isSuccessful) done.resume(Unit) else done.resumeWithException(task.exception ?: IllegalStateException("FCM refused the registration"))
-            }
+    /** FCM's token for this phone. */
+    // getToken is deprecated in Firebase Messaging 26 for register()/onRegistered, but register() refuses unless the
+    // App opts in to its new installation-id registration (a manifest flag), and the tokens that gives are not yet
+    // known to work with the hub's HTTP v1 sends: the long-standing token stays until that is tried on a phone.
+    @Suppress("DEPRECATION")
+    suspend fun token(): String = suspendCancellableCoroutine { done ->
+        FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+            if (task.isSuccessful && task.result != null) done.resume(task.result) else done.resumeWithException(task.exception ?: IllegalStateException("FCM gave no token"))
         }
-        return withTimeout(30_000) { latest.filterNotNull().first() }
     }
 }

@@ -3,15 +3,15 @@
 // version, and Log out.
 package run.orrery.settings
 
+import run.orrery.ui.ActionButton
+import run.orrery.ui.QuietButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,9 +51,9 @@ fun SettingsScreen(
             is PushState.Failed -> push.message
         }
         Text(line, style = MaterialTheme.typography.bodyMedium)
-        if (push == PushState.Blocked) OutlinedButton(onClick = onAndroidSettings) { Text("Open Android's settings") }
+        if (push == PushState.Blocked) QuietButton(onClick = onAndroidSettings) { Text("Open Android's settings") }
         Text("Hub $hub", style = MaterialTheme.typography.bodySmall)
         Text("App $version", style = MaterialTheme.typography.bodySmall)
-        Button(onClick = onLogOut) { Text("Log out") }
+        ActionButton(onClick = onLogOut) { Text("Log out") }
     }
 }

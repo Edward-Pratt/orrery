@@ -3,6 +3,8 @@
 // and Restart ask first.
 package run.orrery.overview
 
+import run.orrery.ui.Panel
+import run.orrery.ui.QuietButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,9 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -34,7 +34,7 @@ fun ServicesScreen(ui: OverviewUi, me: Me, onAction: (Action) -> Unit, modifier:
             val may = me.can("services.control", server?.id)
             val players = server?.players?.size ?: 0
             val name = server?.name ?: s.unit
-            Card(Modifier.fillMaxWidth()) {
+            Panel(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(s.id, style = MaterialTheme.typography.titleMedium)
@@ -43,10 +43,10 @@ fun ServicesScreen(ui: OverviewUi, me: Me, onAction: (Action) -> Unit, modifier:
                     Text(s.unit + if (s.checks.isEmpty()) "" else " · checks ${s.checks.joinToString()}", style = MaterialTheme.typography.bodySmall)
                     if (may) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (s.state != "active" && s.state != "activating") {
-                            OutlinedButton(onClick = { onAction(Action.Service(s.id, name, "start", players)) }) { Text("Start") }
+                            QuietButton(onClick = { onAction(Action.Service(s.id, name, "start", players)) }) { Text("Start") }
                         } else {
-                            OutlinedButton(onClick = { onAction(Action.Service(s.id, name, "stop", players)) }) { Text("Stop") }
-                            OutlinedButton(onClick = { onAction(Action.Service(s.id, name, "restart", players)) }) { Text("Restart") }
+                            QuietButton(onClick = { onAction(Action.Service(s.id, name, "stop", players)) }) { Text("Stop") }
+                            QuietButton(onClick = { onAction(Action.Service(s.id, name, "restart", players)) }) { Text("Restart") }
                         }
                     }
                 }

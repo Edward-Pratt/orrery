@@ -22,9 +22,17 @@ Settings, with push (#103's parts 1 to 3).
   `OverviewViewModel.kt` (shared by the three screens: load by integration, follow the stream while started, the
   actions, Stop and Restart asking first) and the screens (`OverviewScreen`, `ServerScreen`, `ServicesScreen`), each
   action shown only with its permission. `AppShell.kt` holds them: tabs, a server's page with Back, the dialog and
-  the snackbar. `ui/`: the status dot and word, the confirm dialog, the units.
+  the snackbar. `ui/`: the status dot and word (Armil's status colours), the confirm dialog, the units, and
+  `Controls.kt` (Panel: `surface` with a 1dp `line` border, no elevation; ActionButton and QuietButton on the small
+  radius).
+- `ui/theme/Armil.kt` is Armil's Compose theme, generated, never edited: from the Armil artifact's
+  `project/tokens.json`, `node <armil>/project/dist/build-compose.mjs --out android/app/src/main/java/run/orrery/ui/theme/Armil.kt
+  --package run.orrery.ui.theme --accent orrery` (same tokens, same bytes; rebuild when the tokens change). The App
+  is in `ArmilTheme` (dark, whatever the phone's setting; light system-bar icons). Its four faces aren't in `res/font`
+  yet (Armil ships woff2; Android wants TTF), so the phone's own stand in.
 - `push/`: `PushSetup.kt` (Firebase in this build, the App's switch, Android's permission, FCM's token through
-  Firebase Messaging 26's `register()`/`onRegistered`, the phone's name), `OrreryMessagingService.kt` (not exported: a
+  `getToken`, deprecated in Firebase Messaging 26 but its `register()` needs an opt-in the hub's sends aren't proven
+  with; the phone's name), `OrreryMessagingService.kt` (not exported: a
   token is kept and registered; a message shows only while this phone holds a session token) and `Notifications.kt`
   (`noteOf`, pure: the hub's data message; two channels, Problems with sound and Recoveries silent, under the push's
   tag so a recovery replaces its problem). `settings/`: the screen and its ViewModel (register at each start when

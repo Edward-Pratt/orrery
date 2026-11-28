@@ -4,14 +4,20 @@
 // brings Login back and forgets what the screens held.
 package run.orrery
 
+import run.orrery.ui.theme.ArmilTheme
+import run.orrery.ui.ActionButton
 import android.os.Bundle
+import android.graphics.Color
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -64,8 +70,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Dark is home (Armil): light bar icons on the ground, whatever the phone's own theme.
+        enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         setContent {
-            MaterialTheme {
+            ArmilTheme {
                 Surface(Modifier.fillMaxSize()) {
                     val scope = rememberCoroutineScope()
                     LaunchedEffect(Unit) { check() }
@@ -121,10 +129,10 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun Offline(onRetry: () -> Unit, onLogOut: () -> Unit) {
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("Can't reach the hub", style = MaterialTheme.typography.titleMedium)
         Text("You are still logged in: check the connection and try again.", style = MaterialTheme.typography.bodyMedium)
-        Button(onClick = onRetry) { Text("Try again") }
+        ActionButton(onClick = onRetry) { Text("Try again") }
         TextButton(onClick = onLogOut) { Text("Log out") }
     }
 }

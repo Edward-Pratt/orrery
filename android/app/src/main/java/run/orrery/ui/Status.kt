@@ -1,6 +1,6 @@
 // A state as Armil shows one: a dot and a word, never colour alone (`StatusLine`). Its tone is the meaning (ok,
-// info, warn, danger, none); `serverStatus` and `serviceStatus` give a server's and a service's, as the dashboard's
-// rows do. Until Armil has Compose tokens the tones take Material 3's roles, not colours of the App's own.
+// info, warn, danger, none: Armil's status colours, `inkFaint` for none); `serverStatus` and `serviceStatus` give a
+// server's and a service's, as the dashboard's rows do.
 package run.orrery.ui
 
 import androidx.compose.foundation.background
@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import run.orrery.api.ServerCard
 import run.orrery.api.ServiceStatus
+import run.orrery.ui.theme.Armil
 
 enum class Tone { Ok, Info, Warn, Danger, None }
 
@@ -46,11 +47,11 @@ fun serviceStatus(s: ServiceStatus): Status = when (s.state) {
 
 @Composable
 private fun Tone.color(): Color = when (this) {
-    Tone.Ok -> MaterialTheme.colorScheme.primary
-    Tone.Info -> MaterialTheme.colorScheme.secondary
-    Tone.Warn -> MaterialTheme.colorScheme.tertiary
-    Tone.Danger -> MaterialTheme.colorScheme.error
-    Tone.None -> MaterialTheme.colorScheme.outline
+    Tone.Ok -> Armil.colors.ok
+    Tone.Info -> Armil.colors.info
+    Tone.Warn -> Armil.colors.warn
+    Tone.Danger -> Armil.colors.danger
+    Tone.None -> Armil.colors.inkFaint
 }
 
 @Composable

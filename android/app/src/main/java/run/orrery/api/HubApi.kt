@@ -66,6 +66,17 @@ class HubApi(
     suspend fun serviceAction(service: String, verb: String): ServiceActionAnswer =
         call(post(path("services", service, verb), "{}"), ServiceActionAnswer.serializer())
 
+    /** Registers this phone for push under this session (`name`: the phone's model); `push` false: the hub sends none. */
+    suspend fun registerDevice(fcmToken: String, name: String): AppDeviceAnswer {
+        val body = HubJson.encodeToString(DeviceRequest.serializer(), DeviceRequest(fcmToken, name))
+        return call(post("app/devices", body), AppDeviceAnswer.serializer())
+    }
+
+    /** Takes this phone out of push (its session stays). */
+    suspend fun removeDevice() {
+        call<Unit>(Request.Builder().url(base.resolve("api/app/devices")!!).delete("{}".toRequestBody(JSON)), null)
+    }
+
     /** The event stream's request after event `lastId` (0: all the hub keeps); null without a session. */
     internal fun streamRequest(lastId: Long): Request? {
         val token = tokens.get() ?: return null
@@ -125,3 +136,6 @@ class HubApi(
 
 @kotlinx.serialization.Serializable
 private data class LoginRequest(val username: String, val password: String)
+
+@kotlinx.serialization.Serializable
+private data class DeviceRequest(val fcmToken: String, val name: String)

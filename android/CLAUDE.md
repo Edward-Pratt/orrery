@@ -3,8 +3,12 @@
 The Android App (`run.orrery`, `docs/notes/android-app.md`): a frontend that talks only to the hub's HTTP API, like the
 dashboard. Kotlin, Jetpack Compose with Material 3, one Activity; Gradle with the Kotlin DSL and a version catalog
 (`gradle/libs.versions.toml`), AGP's built-in Kotlin. `minSdk` 29, `targetSdk` 37, `compileSdk` 37.2 (Compose 1.13
-needs a 37.1 platform or later; AGP installs a missing one). So far (#103's first two parts): Login, then
-Overview, a server's page and Services; Settings and push come next.
+needs a 37.1 platform or later; AGP installs a missing one). Login, then Overview, a server's page, Services and
+Settings, with push (#103's parts 1 to 3).
+
+- `OrreryApp.kt` (the manifest's Application) holds what the Activity and the push service share: the HTTP client,
+  the token store, `HubApi`, the event stream, `PushSetup`, and `loggedOut` (a 401 anywhere), which the Activity
+  observes. At start a kept token is tried with `/api/me`; a hub out of reach keeps it and offers Retry.
 
 - `api/`: the hub's types the App reads (`Models.kt`, `Servers.kt`, `Status.kt`, `Events.kt`), strict copies: a field the
   hub always sends has no default, unknown fields are ignored, an event kind the App doesn't read is `Unknown`. `HubApi.kt`
@@ -19,6 +23,15 @@ Overview, a server's page and Services; Settings and push come next.
   actions, Stop and Restart asking first) and the screens (`OverviewScreen`, `ServerScreen`, `ServicesScreen`), each
   action shown only with its permission. `AppShell.kt` holds them: tabs, a server's page with Back, the dialog and
   the snackbar. `ui/`: the status dot and word, the confirm dialog, the units.
+- `push/`: `PushSetup.kt` (Firebase in this build, the App's switch, Android's permission, FCM's token through
+  Firebase Messaging 26's `register()`/`onRegistered`, the phone's name), `OrreryMessagingService.kt` (not exported: a
+  token is kept and registered; a message shows only while this phone holds a session token) and `Notifications.kt`
+  (`noteOf`, pure: the hub's data message; two channels, Problems with sound and Recoveries silent, under the push's
+  tag so a recovery replaces its problem). `settings/`: the screen and its ViewModel (register at each start when
+  Firebase, the switch and Android all allow; Off unregisters; the hub's `push: false` is "Push is off on the hub").
+- Firebase applies only when `app/google-services.json` is there (git-ignored): CI writes it from the
+  `GOOGLE_SERVICES_JSON` secret and checks the build has it; without it (locally, a Dependabot PR) the App builds
+  with push off. A release requires it.
 - The hub is built in (`BuildConfig.HUB_URL`, `-PhubUrl=https://…` for another): never typed at login, so a password
   can't be sent to another host.
 - Tests (`app/src/test/`, JVM): `ContractTest` decodes the hub's `hub/test/fixtures/api-samples.json` (a test resource)

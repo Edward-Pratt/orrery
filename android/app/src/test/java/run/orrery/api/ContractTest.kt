@@ -1,10 +1,13 @@
 // The hub's API contract sample (hub/test/fixtures/api-samples.json, written by hub/test/api-samples.ts) decoded
 // with the App's models: every section has a model, every sample decodes, no event the App reads falls to `Unknown`,
-// and a sample missing a field the hub always sends is refused (the models are strict).
+// every push data message makes a notification, and a sample missing a field the hub always sends is refused (the
+// models are strict).
 package run.orrery.api
 
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -32,6 +35,7 @@ class ContractTest {
         "serviceAction" to ListSerializer(ServiceActionAnswer.serializer()),
         "backupNow" to CommandOutput.serializer(),
         "events" to ListSerializer(FeedEvent.serializer()),
+        "push" to ListSerializer(MapSerializer(String.serializer(), String.serializer())),
     )
 
     @Test
@@ -49,6 +53,12 @@ class ContractTest {
         val events = HubJson.decodeFromJsonElement(ListSerializer(FeedEvent.serializer()), samples.getValue("events"))
         assertEquals(samples.getValue("events").jsonArray.size, events.size)
         assertFalse(events.any { it is FeedEvent.Unknown })
+    }
+
+    @Test
+    fun everyPushIsANote() {
+        val pushes = HubJson.decodeFromJsonElement(ListSerializer(MapSerializer(String.serializer(), String.serializer())), samples.getValue("push"))
+        assertEquals(listOf(true, false), pushes.map { run.orrery.push.noteOf(it)!!.problem })
     }
 
     @Test

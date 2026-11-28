@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The notification icon: the orrery mark's ring, sun and planet as one white silhouette (Android tints it). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <group android:rotation="-25" android:pivotX="16" android:pivotY="16">
+        <path
+            android:pathData="M2.5,16a13.5,6 0,1 0,27 0a13.5,6 0,1 0,-27 0"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="2" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M10.5,16a5.5,5.5 0,1 0,11 0a5.5,5.5 0,1 0,-11 0" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M2,19.6a3.2,3.2 0,1 0,6.4 0a3.2,3.2 0,1 0,-6.4 0" />
+    </group>
+</vector>

@@ -1,5 +1,5 @@
 // The API contract sample for the Android App (`docs/notes/android-app.md`, "The API types in Kotlin"): one object of
-// each answer, card state, service, check, Host and event kind the App reads, each checked with `satisfies` against
+// each answer, card state, service, check, Host and event kind the App reads, and of the push data message, each checked with `satisfies` against
 // the hub's real type, so a hub change that removes or renames a field the App reads fails the typecheck here first.
 // `api-samples.test.ts` writes them to `test/fixtures/api-samples.json`, which the App's unit tests decode. Add a
 // sample when the App starts reading a new type or kind; never loosen one to make it compile.
@@ -17,6 +17,7 @@ import type {
   ServiceActionAnswer,
   ServiceStatus,
 } from '../src/api.ts';
+import type { Push } from '../src/push/select.ts';
 
 const AT = 1_800_000_000_000;
 const FEATURES = { chat: true, tps: true, quests: true, console: true, update: false, settings: false, upload: false };
@@ -108,4 +109,9 @@ export const SAMPLES = {
     { at: AT, target: 'check', id: 'site', type: 'notice', severity: 'good', kind: 'checkUp', url: 'https://orrery.run', ms: 90 },
     { at: AT, target: 'service', id: 'caddy', type: 'notice', severity: 'problem', kind: 'serviceFailed', unit: 'caddy.service' },
   ] satisfies FeedEvent[],
+  // The FCM data message the hub sends (push/select.ts): the App reads it as string pairs.
+  push: [
+    { kind: 'problem', tag: 'server:gtnh:state', title: 'gtnh crashed', body: 'It stopped without a clean stop' },
+    { kind: 'recovery', tag: 'check:site:checkDown', title: 'Check site is up', body: '90 ms' },
+  ] satisfies Push[],
 };

@@ -1,7 +1,8 @@
 // `servers[]`'s own check, called by `validateConfig` before the integrations' sections: a non-empty list of objects,
 // each with an `id` (at most 256 characters, the wire's cap; unique), a `name`, optional daily times, `quests`, `game`,
 // lag and Backup limits; a factorio server is refused a `dir`, a `backupDir` and `keep` and needs a `service`; a
-// minecraft server's folders must exist and its `keep` paths be relative, without `..`. `checkServers` pushes onto the
+// minecraft server's folders must exist and its `keep` paths be relative, without `..`; a `oneAtATime` group needs a
+// `service` and two servers or more. `checkServers` pushes onto the
 // same errors and returns the ids (unset when there is no list) and each server's game, for the integrations' checks.
 // Hub core, offline.
 
@@ -14,6 +15,9 @@ import { QUEST_MODES, type QuestMode } from './servers/quests.ts';
 import type { Game } from './types.ts';
 
 /** `servers[]`'s problems, onto `c`'s errors; the server ids (unset when there is no list) and each one's game. */
+/** A `oneAtATime` group's name. */
+const ONE_AT_A_TIME = /^[a-z0-9-]{1,32}$/;
+
 export function checkServers(c: Checks, raw: Obj): { ids: Set<string> | undefined; games: Map<string, Game> } {
   const { err, str, num } = c;
   let ids: Set<string> | undefined;
@@ -22,6 +26,7 @@ export function checkServers(c: Checks, raw: Obj): { ids: Set<string> | undefine
     err('', '"servers" must be a non-empty list');
   } else {
     ids = new Set<string>();
+    const groups = new Map<string, number>(); // oneAtATime group -> its servers
     for (const [i, s] of (raw.servers as unknown[]).entries()) {
       if (!isObj(s)) {
         err(`servers[${i}]`, 'must be an object');
@@ -51,6 +56,12 @@ export function checkServers(c: Checks, raw: Obj): { ids: Set<string> | undefine
       num(s, 'backupMaxAgeHours', where, (n) => n > 0, 'a positive number');
       num(s, 'backupMinFreeGB', where, (n) => n > 0, 'a positive number');
       if (s.lagAlerts !== undefined && typeof s.lagAlerts !== 'boolean') err(where, '"lagAlerts" must be true or false');
+      const group = str(s, 'oneAtATime', where, false);
+      if (group !== undefined) {
+        if (!ONE_AT_A_TIME.test(group)) err(where, '"oneAtATime" must be 1 to 32 of a-z, 0-9 and -');
+        else if (s.service === undefined) err(where, '"oneAtATime" needs a "service": it is what the hub refuses to start');
+        else groups.set(group, (groups.get(group) ?? 0) + 1);
+      }
       if (game === 'factorio') {
         // A factorio server runs on its Agent's machine: the hub has no folder of it, and its saves are its Backups.
         for (const key of ['dir', 'backupDir', 'keep']) {
@@ -78,6 +89,9 @@ export function checkServers(c: Checks, raw: Obj): { ids: Set<string> | undefine
         if (ids.has(sid)) err(where, 'duplicate id');
         ids.add(sid);
       }
+    }
+    for (const [group, n] of groups) {
+      if (n === 1) err('servers', `"oneAtATime": "${group}" names one server only: give it to each server that shares the host`);
     }
   }
   return { ids, games };

@@ -107,3 +107,26 @@ test("a server's keep list is relative paths in its folder, without ..", async (
   c.servers[0]!.keep = 'world';
   assert.deepEqual(validateConfig(c), ['server "gtnh": "keep" must be a list of paths in the server folder']);
 });
+
+test('servers that share the host one at a time name one group, each with a service, two at least', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'config-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const { integrations: _, ...c } = valid(dir);
+  const systemd = [
+    { id: 'gtnh', unit: 'gtnh.service' },
+    { id: 'astral', unit: 'astral.service' },
+  ];
+  const server = (id: string, more: object) => ({ id, name: id, ...more });
+  const both = [server('gtnh', { service: 'gtnh', oneAtATime: 'oracle' }), server('astral', { service: 'astral', oneAtATime: 'oracle' })];
+  assert.deepEqual(validateConfig({ ...c, servers: both, integrations: { systemd } }), []);
+  assert.deepEqual(validateConfig({ ...c, servers: [both[0], server('astral', { service: 'astral' })], integrations: { systemd } }), [
+    'servers: "oneAtATime": "oracle" names one server only: give it to each server that shares the host',
+  ]);
+  assert.deepEqual(
+    validateConfig({ ...c, servers: [server('gtnh', { oneAtATime: 'oracle' }), server('astral', { service: 'astral', oneAtATime: 'Big Host' })], integrations: { systemd } }),
+    ['server "gtnh": "oneAtATime" needs a "service": it is what the hub refuses to start', 'server "astral": "oneAtATime" must be 1 to 32 of a-z, 0-9 and -'],
+  );
+  const path = join(dir, 'config.json');
+  await writeFile(path, JSON.stringify({ ...c, servers: both, integrations: { systemd } }));
+  assert.equal(loadConfig(path).servers[1]!.oneAtATime, 'oracle');
+});

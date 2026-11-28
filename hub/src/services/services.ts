@@ -12,7 +12,8 @@
 // online (how a factorio server's countdown ends: `RestartScheduler`'s `restart`), audited the same; `ofServer` is a
 // server's linked service, `serverOf` a service's server; `read(id)` reads one unit now (a pack update polls a stop with it; agent-backed: its last
 // pushed state); `environment(id)` its `Environment=` (whether it names a server's Java link; none for an
-// agent-backed one). Units go after `--` or as `--unit=`. Agent-backed services are left out of the hub host's polkit
+// agent-backed one). A start or restart that would put two servers of a `oneAtATime` group up at once is refused
+// (`OneAtATimeRefused`, `one-at-a-time.ts`), in `act` and `now` alike. Units go after `--` or as `--unit=`. Agent-backed services are left out of the hub host's polkit
 // `UNITS` (`deploy/orrery-hub.rules`): an explicit exception to keeping it in sync with `integrations.systemd`, as
 // the hub never runs systemctl on them. Hub core.
 
@@ -21,6 +22,8 @@ import type { Agents } from '../agents/agents.ts';
 import type { CheckConfig, ServerSettings, ServiceConfig } from '../config.ts';
 import type { RestartScheduler } from '../servers/restarts.ts';
 import type { ServerHub, ServiceStatus, ServiceVerb } from '../servers/servers.ts';
+import { OneAtATime } from './one-at-a-time.ts';
+export { OneAtATimeRefused } from './one-at-a-time.ts';
 
 /** Runs systemctl or journalctl (no shell): resolves with its output, rejects with its error output. */
 export type Run = (command: 'systemctl' | 'journalctl', args: string[]) => Promise<string>;
@@ -75,21 +78,24 @@ export class Services {
   #failedTold = new Map<string, number>(); // agent-backed service id -> when its last serviceFailed notice went out
   #timer: NodeJS.Timeout | undefined;
   #watching = false;
+  #alone: OneAtATime;
 
   constructor(
     hub: Hub,
     restarts: RestartScheduler,
     services: ServiceConfig[],
-    servers: Pick<ServerSettings, 'id' | 'service'>[],
+    servers: Pick<ServerSettings, 'id' | 'service' | 'oneAtATime'>[],
     checks: CheckConfig[],
     run: Run,
     agents?: Pick<Agents, 'list' | 'request' | 'on'>,
+    updating?: (serverId: string) => string | null,
   ) {
     this.#hub = hub;
     this.#restarts = restarts;
     this.#run = run;
     this.#services = new Map(services.map((s) => [s.id, s]));
     for (const s of servers) if (s.service) this.#servers.set(s.service, s.id);
+    this.#alone = new OneAtATime(hub, servers, (id) => this.#states.get(id)?.state, updating);
     this.#checks = checks;
     this.#agents = agents;
     for (const a of agents?.list() ?? []) {
@@ -141,12 +147,13 @@ export class Services {
     const run = () => this.#backend(s).act(verb);
     let at: number | null = null;
     if (verb !== 'start' && server?.online && server.players.length) {
+      this.#alone.check(id, verb); // the running server's own restart or stop: it passes, and nothing starts now
       if (this.#restarts.pending(server.id)) throw new CountdownRunning(server.name);
       // systemctl stop, not the game's own stop: systemd's Restart=always must not bring the server back.
       this.#restarts.schedule(server.id, CLEAN_STOP_MINUTES, by, byName, { stop: verb === 'stop', fire: run });
       at = this.#restarts.pending(server.id)!.at;
     } else {
-      await run();
+      await this.#alone.claim(id, verb, !this.#agentOf.has(id), run);
     }
     this.#hub.audit(by, `service ${verb}`, id, at === null ? s.unit : `${s.unit}, after a ${CLEAN_STOP_MINUTES} min countdown`);
     return at;
@@ -160,7 +167,7 @@ export class Services {
   async now(id: string, verb: ServiceVerb, by: string): Promise<void> {
     const s = this.#services.get(id);
     if (!s) throw new Error(`no service ${id}`);
-    await this.#backend(s).act(verb);
+    await this.#alone.claim(id, verb, !this.#agentOf.has(id), () => this.#backend(s).act(verb));
     this.#hub.audit(by, `service ${verb}`, id, s.unit);
   }
 
@@ -237,6 +244,7 @@ export class Services {
   }
 
   async #read(s: ServiceConfig): Promise<void> {
+    const began = this.#alone.readBegins();
     let out: string;
     try {
       out = await this.#run('systemctl', ['show', '--property=ActiveState,SubState', '--', s.unit]);
@@ -245,6 +253,7 @@ export class Services {
       return;
     }
     const prop = (key: string) => new RegExp(`^${key}=(.*)$`, 'm').exec(out)?.[1] ?? 'unknown';
+    this.#alone.readDone(s.id, began);
     this.#set(s, { state: prop('ActiveState'), sub: prop('SubState') });
   }
 

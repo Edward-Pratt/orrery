@@ -151,7 +151,7 @@ export async function startHub(config: Config, deps: HubDeps): Promise<HubHandle
   const stopNodeCheck = agents && deps.nodeIndex ? startNodeCheck({ agents, hub, fetch: deps.nodeIndex }) : () => {};
   const agentOf = new Map((agentsCfg?.agents ?? []).map((a) => [a.server, a.id]));
   const { stats, backups, offhost } = watchBackups(config, hub, db, agents, agentOf);
-  const services = systemd && new Services(hub, restarts, systemd, config.servers, checkList ?? [], deps.run!, agents); // checked above
+  const services = systemd && new Services(hub, restarts, systemd, config.servers, checkList ?? [], deps.run!, agents, updating); // checked above
   late.services = services;
   services?.start();
   const restores = buildRestores(config, deps, { hub, services, agents, agentOf, stats, updating, late });

@@ -6,8 +6,8 @@ how releases are cut and deployed is in `docs/RELEASING.md`.
 Systemd units for the production host (hub; GTNH server with a FIFO console, no tmux — SELinux-safe), `orrery-hub.rules` (polkit: the hub's user may start/stop/restart exactly the listed units; **keep its `UNITS` in sync with `integrations.systemd`**, except the servers `add-server.sh` added, each with its own `60-orrery-<id>.rules`: remove that file when its server leaves the config, and the services an Agent backs, which the hub never runs systemctl on: its Agent does, on its own Host), the `Caddyfile` (TLS for the dashboard and Grafana;
 serves the dashboard from `/var/www/orrery`, `/api` to the hub; `status.orrery.run` serves the same folder for the
 Status page, passing only `/api/public/*` to the hub), `install-web.sh` (installs a dashboard release
-there, stamping `<webDir>.release` with the tag; tested by `test-install-web.sh`), `restore-backup.sh` (puts a backup back over a stopped server's world; the hub runs it for the dashboard's restore;
-tested by `test-restore-backup.sh`) and the deploys, which the hub starts per tag through polkit:
+there, stamping `<webDir>.release` with the tag; tested by `test-install-web.sh`), `restore-backup.sh` (puts a backup back over a stopped server's world, ServerUtilities' or FTB Backups 2's, the
+newest by time; the hub runs it for the dashboard's restore; tested by `test-restore-backup.sh`) and the deploys, which the hub starts per tag through polkit:
 `orrery-deploy@.service` runs `deploy-hub.sh` as the hub's user (builds `<root>/releases/<tag>` with pnpm, which the host needs: `docs/RELEASING.md`; flips the
 `current` symlink, rolls back if the hub won't stay up 30 s), `orrery-deploy-web@.service` runs `deploy-web.sh` as
 root from a root-owned copy in `/usr/local/lib/orrery` (around `install-web.sh`); both write

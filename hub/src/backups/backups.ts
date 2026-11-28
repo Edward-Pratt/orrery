@@ -9,8 +9,11 @@ import type { ServerHub } from '../servers/servers.ts';
 import type { Backup, BackupStats } from '../types.ts';
 export type { Backup, BackupStats } from '../types.ts';
 
-/** ServerUtilities' backup names: "<YYYY-MM-DD-HH-MM-SS>.zip", moved into place atomically when finished. */
-const BACKUP_NAME = /^\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}.*\.zip$/;
+/**
+ * Backup names, both moved into place when finished: ServerUtilities' "<YYYY-MM-DD-HH-MM-SS>.zip", and FTB Backups 2's
+ * unpadded "<Y>-<M>-<D>_<h>-<m>-<s>.zip" (a Fabric pack's). As `deploy/restore-backup.sh`'s `NAME_RE`. Listed by time.
+ */
+const BACKUP_NAME = /^(?:\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}|\d{4}-\d{1,2}-\d{1,2}_\d{1,2}-\d{1,2}-\d{1,2}).*\.zip$/;
 const WATCHDOG_MS = 10 * 60_000;
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
@@ -106,19 +109,24 @@ export class BackupWatcher {
 
   /**
    * Every 10 minutes: warn once if the newest backup is older than `maxAgeHours` (when set), and once if free
-   * space is under `minFreeGB`. Each re-arms when the problem clears. `played`, for a server an Agent runs: whether
-   * anyone played since a time (its newest save's). Its Agent saves only after play, so no save is overdue while
-   * nobody has played since the newest one, nor while none is known yet (Factorio can't start without one, and an
-   * Agent that hasn't pushed its saves since the hub started is away, which has its own notices).
+   * space is under `minFreeGB`. Each re-arms when the problem clears. `played`: whether anyone played since a time
+   * (the newest Backup's). Backups are made only after play (an Agent's saves, FTB Backups 2's, and a server stopped
+   * for days while another runs one at a time makes none), so none is overdue while nobody has played since the
+   * newest; with none at all, "missing" once anyone has played (`played(0)`). `waitsForFirst`, for a server an Agent
+   * runs: none is due before its first push either (Factorio can't start without one, and an Agent that hasn't pushed
+   * its saves since the hub started is away, which has its own notices).
    */
-  watchdog(serverId: string, limits: { maxAgeHours?: number; minFreeGB: number; played?: (since: number) => boolean }): void {
+  watchdog(
+    serverId: string,
+    limits: { maxAgeHours?: number; minFreeGB: number; played?: (since: number) => boolean; waitsForFirst?: boolean },
+  ): void {
     clearInterval(this.#watchdogs.get(serverId));
     const check = async () => {
       if (limits.maxAgeHours !== undefined) {
         const newest = (await this.#list(serverId))[0];
         const age = newest ? Date.now() - newest.mtimeMs : Infinity;
-        // None is due from an Agent while nobody has played since its newest save (or before it pushed any).
-        const due = !limits.played || (newest !== undefined && limits.played(newest.mtimeMs));
+        // None is due while nobody has played since the newest (nor, from an Agent, before it pushed any).
+        const due = !limits.played || (newest ? limits.played(newest.mtimeMs) : !limits.waitsForFirst && limits.played(0));
         if (!due || age <= limits.maxAgeHours * HOUR) {
           this.#overdue.delete(serverId);
         } else if (!this.#overdue.has(serverId)) {

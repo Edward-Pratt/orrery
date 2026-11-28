@@ -128,7 +128,7 @@ test('bad adds are 400; Delete removes the entry and its zip, audited; an unknow
     { url: 'http://packs.example/a.zip', ...NEW },
     { url: URL_NEW, ...NEW, name: ' ' },
     { url: URL_NEW, ...NEW, version: 'v'.repeat(101) },
-    { url: URL_NEW, ...NEW, loader: 'fabric' },
+    { url: URL_NEW, ...NEW, loader: 'quilt' },
     { upload: 'nope', ...NEW },
   ]) {
     assert.equal((await s.req('POST', '/api/library/packs', body)).status, 400, JSON.stringify(body));

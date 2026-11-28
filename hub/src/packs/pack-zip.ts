@@ -17,7 +17,7 @@ import { PackRefused } from './pack-paths.ts';
 /** A start script `add-server.sh` accepts: a plain `.sh` file at the content root. */
 export const SCRIPT = /^[A-Za-z0-9._-]+\.sh$/;
 /** The Config edit that takes a start script's `while true` loop out, keeping its `java` line. */
-export const LOOP = '^while true.*\\n(?:.*\\n)*?(.*\\bjava\\b.*)\\n(?:.*\\n)*?done\\b.*$';
+export const LOOP = '^while (?:true|:|\\[ ?true ?\\]).*\\n(?:.*\\n)*?(.*\\bjava\\b.*)\\n(?:.*\\n)*?done\\b.*$';
 /** The heap flags the memory Config edit sets. */
 export const MEMORY_FLAG = /-Xm([sx])\S+/;
 

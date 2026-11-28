@@ -28,6 +28,9 @@ echo b > "$T/b/level.dat"
 (cd "$T/a" && zip -qr "$BACKUP_DIR/2026-09-20-06-00-00.zip" World)
 (cd "$T/b" && zip -qr "$BACKUP_DIR/2026-09-21-06-00-00.zip" .)
 echo junk > "$BACKUP_DIR/2026-09-19-06-00-00.zip"
+touch -d '2026-09-19 06:00' "$BACKUP_DIR/2026-09-19-06-00-00.zip"
+touch -d '2026-09-20 06:00' "$BACKUP_DIR/2026-09-20-06-00-00.zip"
+touch -d '2026-09-21 06:00' "$BACKUP_DIR/2026-09-21-06-00-00.zip"
 
 reset_world() { rm -rf "$GTNH_DIR"/World*; mkdir -p "$GTNH_DIR/World"; echo old > "$GTNH_DIR/World/level.dat"; }
 restore() { echo y | bash "$HERE/restore-backup.sh" "$@" > "$T/out" 2>&1; }
@@ -67,4 +70,11 @@ printf 'motd=x\r\nlevel-name=Saved\r\n' > "$GTNH_DIR/server.properties"
 mkdir -p "$GTNH_DIR/Saved"; echo old > "$GTNH_DIR/Saved/level.dat"; states inactive
 check 'restores into the level-name from server.properties' \
   'restore latest && [[ $(cat "$GTNH_DIR/Saved/level.dat") == b && $(cat "$GTNH_DIR"/Saved.pre-restore-*/level.dat) == old ]]'
+# FTB Backups 2 (a Fabric pack): an unpadded name, world/ at the zip root, newest by time though "2026-9-…" sorts first as text.
+mkdir -p "$T/c/world/region"; echo c > "$T/c/world/level.dat"
+(cd "$T/c" && zip -qr "$BACKUP_DIR/2026-9-22_6-5-3.zip" world)
+touch -d '2026-09-22 06:05' "$BACKUP_DIR/2026-9-22_6-5-3.zip"
+check 'restores the newest by time, an FTB Backups 2 name' 'restore latest && [[ $(cat "$GTNH_DIR/Saved/level.dat") == c ]]'
+rm -rf "$GTNH_DIR"/Saved.pre-restore-* # a restore in the same second would reuse its name
+check 'restores an FTB Backups 2 backup by name' 'restore 2026-9-22_6-5-3.zip && [[ $(cat "$GTNH_DIR/Saved/level.dat") == c ]]'
 exit $fail

@@ -1,6 +1,6 @@
 // The Backups' wiring, for `startHub`: `watchBackups` builds `Stats` before the `BackupWatcher`, armed for each server
-// with a Backup source (an Agent's with `played`); `buildRestores`, called once `Services` is built, builds `Restores`,
-// with systemd and a `RestoreSource` for any server (an Agent's, or a folder's with the injected `restore`).
+// with a Backup source (each one's due only after play: `played`; an Agent's also `waitsForFirst`); `buildRestores`,
+// called once `Services` is built, builds `Restores`, with systemd and a `RestoreSource` for any server (an Agent's, or a folder's with the injected `restore`).
 // `Restores`' `deploying(id)`: a hub deploy, or the server's Agent's (`agentBusy`); its `updating` adds a game settings
 // save to `updating`'s kinds; deploys, game settings and packs are read from `Late` when called.
 
@@ -33,9 +33,9 @@ export function watchBackups(config: Config, hub: ServerHub, db: Db, agents: Age
   );
   for (const s of config.servers) {
     if (!stats.backupSource(s.id)) continue;
-    // An Agent saves only after play, so its saves are overdue only once someone has played since the newest.
-    const played = agentOf.has(s.id) ? (since: number) => db.sessionsSince(s.id, since).length > 0 : undefined;
-    backups.watchdog(s.id, { maxAgeHours: s.backupMaxAgeHours, minFreeGB: s.backupMinFreeGB, played });
+    // Backups come only after play, so one is overdue only once someone has played since the newest.
+    const played = (since: number) => db.sessionsSince(s.id, since).length > 0;
+    backups.watchdog(s.id, { maxAgeHours: s.backupMaxAgeHours, minFreeGB: s.backupMinFreeGB, played, waitsForFirst: agentOf.has(s.id) });
   }
   return { stats, backups, offhost: offhost || undefined };
 }

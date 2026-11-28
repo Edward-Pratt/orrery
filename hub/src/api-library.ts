@@ -41,8 +41,8 @@ export type LibraryState = { packs: LibraryPack[]; runtimes: LibraryRuntime[]; r
 export type RuntimeAddRequest = { feature: 8 | 17 | 21 | 25 };
 /**
  * `POST /api/library/packs`: adds a pack version from an `https:` URL or a finished upload, in the background. `mc`
- * and `loader` (only `forge`) left blank are read from the zip's Forge jar (`minecraft_server.<mc>.jar` gives only
- * `mc`); the add fails if they can't be. Name, version and `mc`: at most 100 characters. Answers 202 with the add's
+ * and `loader` (`forge` or `fabric`) left blank are read from the zip's Forge jar, or its Fabric API in `mods/`
+ * (`minecraft_server.<mc>.jar` gives only `mc`); the add fails if they can't be. Name, version and `mc`: at most 100 characters. Answers 202 with the add's
  * number; progress and the end follow as `libraryAdd` events (`target` `library`). 409 while an add runs, and for an
  * upload whose file, or name and version, is in the library already (a URL's only once downloaded: an add of the same
  * file under the same name and version finishes ok, saying so; the other duplicates fail). `POST /api/library/cancel`

@@ -1,9 +1,9 @@
 // A game update's job, for `game-run.ts` and `game-stop.ts`: its `Job` (the steps, the Cancel window, the hub's stop,
 // the log), each step set and put on the stream (`setStep`; the row keeps the step the update is at), the log (its
 // last 40 lines on the row), the quiet give-up (`arm`, `silent`: an Agent quiet about the update for 15 min (not while
-// the hub stops the server) has it given up and is told to cancel before the swap; it counts from the Agent's latest
-// step for the update (or the hub's latest request), as `docs/protocol.md` has the Agent repeat a running step at
-// least every 60 s), `tellCancel` (`updateCancel` that can't reach it goes on its next `agentUp`), the waits (`wait`,
+// the hub stops the server, never once the job ended) has it given up and is told to cancel before the swap; it
+// counts from the Agent's latest step for the update (or the hub's latest request), as `docs/protocol.md` has the
+// Agent repeat a running step at least every 60 s), `tellCancel` (`updateCancel` that can't reach it goes on its next `agentUp`), the waits (`wait`,
 // a server event or a time-out; `ticker`, live detail every second; `inactive`, the unit read until stopped or the hub closes) and the
 // end (`end`: the row closed, audited `game update`, announced as `packUpdateFinished`; one the hub ends, not the
 // Agent, awaits the Agent's later end). A closing hub stops each wait and ticker without resolving it. Hub core.
@@ -65,11 +65,15 @@ function silent(c: GameCtx, job: Job): void {
   end(c, job, job.cancelling ? 'cancelled' : job.swapped || job.resumed ? 'failed' : 'failed in staging');
 }
 
-/** (Re)starts the wait for the Agent's next word; off while the hub's own stop runs. */
+/**
+ * (Re)starts the wait for the Agent's next word; off while the hub's own stop runs, and for a job already ended: a
+ * caller arming after an await (the cancel's reply) may find its end came in the same read (#566), and no closing hub
+ * clears the timer of a job it no longer holds.
+ */
 export function arm(c: GameCtx, job: Job): void {
   clearTimeout(job.quiet);
   job.quiet = undefined;
-  if (c.closed || (job.stopping && !job.resumed && !job.cancelling)) return;
+  if (c.closed || c.jobs.get(job.serverId) !== job || (job.stopping && !job.resumed && !job.cancelling)) return;
   job.quiet = setTimeout(() => silent(c, job), c.o.quietMs);
 }
 

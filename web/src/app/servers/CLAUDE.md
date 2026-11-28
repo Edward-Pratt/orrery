@@ -96,8 +96,8 @@ release it needs; every portal string shown as text), or a whole list through Im
 of the update view as Browse is, focus back on its button: the client's `mod-list.json` uploaded (where it is on
 Windows, Linux and macOS said; over 256 KiB not read) or names pasted one per line or comma-separated, read in the
 browser by `mod-list.ts`'s `parseModList` (JSON when it starts with `{`, its shape checked; enabled mods only, the
-game's own (`GAME_MODS`, which the Game tab's `game-summary.ts`, `game-sheet.ts` and `game-update-view.ts` take from
-there) and disabled ones left out, names checked with the Agent's
+game's own (`GAME_MODS`, the dashboard's one copy of the hub's list, which the Game tab's `game-summary.ts`,
+`game-sheet.ts`, `game-update-view.ts` and the Browse view's `mod-browser-list.ts` take from there) and disabled ones left out, names checked with the Agent's
 rule (and not `.` alone, as the hub), each once, at most 500 (`MODS_MAX`, the hub's `LIMITS.mods`); `shown` makes a
 refused name safe to show); the names not in the update yet (picked, or added by the catalog for one) checked with
 `POST …/game/check` for the picked version's line (none asked when there are none; an older answer dropped; a 404

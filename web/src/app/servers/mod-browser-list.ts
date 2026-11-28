@@ -4,7 +4,8 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { arCheck, arExternal, arPackage, arPlus } from '@armil/icons';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
-import { addable, compact, GAME_MODS, label, standing, type Standing, whole } from './mod-browser-rules';
+import { addable, compact, label, standing, type Standing, whole } from './mod-browser-rules';
+import { GAME_MODS } from './mod-list';
 
 /**
  * The Browse view's list of the portal's mods: each row's thumbnail from the hub's own route (a placeholder when it

@@ -1,13 +1,11 @@
 /**
  * The Browse view's rules, pure: the sorts it offers, its number formats, the hub's refusal in words (a 404 names the
- * hub release it needs), the game's own mods, and what a mod on the portal is to the update being picked, said on its
+ * hub release it needs), and what a mod on the portal is to the update being picked, said on its
  * button. The view itself is `mod-browser.ts`.
  */
 import type { HttpErrorResponse } from '@angular/common/http';
 import type { PortalSort } from '@hub/api';
 
-/** The mods that come with Factorio itself: the portal doesn't list them, and they are never picked. */
-export const GAME_MODS = new Set(['base', 'elevated-rails', 'quality', 'recycler', 'space-age']);
 export const SORTS: { id: PortalSort; label: string }[] = [
   { id: 'downloads', label: 'Most downloaded' },
   { id: 'updated', label: 'Recently updated' },

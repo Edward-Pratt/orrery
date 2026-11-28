@@ -97,10 +97,23 @@ export type ServiceConfig = { id: string; unit: string };
  * The machine the hub runs on, by id: the mounts whose disk is watched, and when to warn: memory use at or over
  * `memoryMaxPercent` for `memoryMinutes`, and a mount under `diskMinFreeGB` free.
  */
-export type HostIntegration = { id: string; mounts: string[]; memoryMaxPercent: number; memoryMinutes: number; diskMinFreeGB: number };
+export type HostIntegration = {
+  id: string;
+  mounts: string[];
+  memoryMaxPercent: number;
+  memoryMinutes: number;
+  diskMinFreeGB: number;
+  offhostCopy?: OffhostCopyConfig;
+};
+
+/**
+ * The hub host's Off-host copies (docs/notes/offhost-copies.md): the copy job's status file (absolute), and the hours
+ * after its last good copy before the hub says it is late (26 by default).
+ */
+export type OffhostCopyConfig = { status: string; maxAgeHours: number };
 
 /** When to warn about a Host an Agent reports (its mounts are the Agent's own config): as `HostIntegration`'s. */
-export type HostLimits = Omit<HostIntegration, 'id' | 'mounts'>;
+export type HostLimits = Omit<HostIntegration, 'id' | 'mounts' | 'offhostCopy'>;
 
 /**
  * An Agent on a remote Host, by id (also its Host's id): its name, its token (32 to 256 characters), the tailnet

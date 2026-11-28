@@ -1,7 +1,8 @@
 // The alerts channel's posts for events about the host, a service, a check or a deploy (`formatTargetEvent`): each
 // notice names what it is about, as the channel is shared; samples and service states are not posted. Host notices:
 // memory and disk (a mount `inline()`: an Agent's sample names it), `agentLost`/`agentBack` and `eventsOff`/`eventsOn`
-// (the Agent's reason `inline()`), `nodeUpdate` (what to do, `NODE_STEPS`, as the description); a check's URL as the
+// (the Agent's reason `inline()`), `nodeUpdate` (what to do, `NODE_STEPS`, as the description), the Off-host copy's
+// failed (its log line `inline()`), late and ok again; a check's URL as the
 // description; deploy notices, the Agent's as "the agent on <id>", with `from` escaped (a Mod's or an Agent's hello
 // names it). Embeds by `format-text.ts`'s rules. Unit-tested.
 
@@ -35,6 +36,12 @@ function targetText(e: Extract<TargetEvent, { type: 'notice' }>): string {
       return `✅ Host ${e.id}: game events from agent ${e.name} are on again`;
     case 'nodeUpdate': // both versions checked `vX.Y.Z` (`NODE_RELEASE`): nothing to escape
       return `⬆️ Host ${e.id}: Node ${e.node} on agent ${e.name} is behind ${e.newest}`;
+    case 'offhostCopyFailed': // restic's own line, from the copy job's status file
+      return `❌ Host ${e.id}: the off-host copy failed: ${inline(e.error)}`;
+    case 'offhostCopyLate':
+      return `⚠️ Host ${e.id}: no off-host copy ${e.hours === null ? 'yet' : `for ${e.hours} h`}`;
+    case 'offhostCopyOk':
+      return `✅ Host ${e.id}: off-host copies are going through again${e.added === null ? '' : ` (${formatBytes(e.added)} added)`}`;
     // `from` is what the part said it runs (a Mod's or an Agent's hello): escaped. `to` is a tag GitHub listed.
     case 'deployStarted':
       return `🚀 Deploying ${deployed(e)}: ${e.from === null ? 'unknown' : inline(e.from)} → ${e.to} (by ${e.by})`;

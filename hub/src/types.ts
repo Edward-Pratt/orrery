@@ -228,6 +228,8 @@ export type Summary = {
   crashes: number;
   /** Only for servers with a Backup folder. */
   backups?: BackupStats;
+  /** Only for servers with a Backup folder, with `offhostCopy` on. */
+  offhost?: OffhostCopyStatus;
 };
 
 /** Which game a server runs: it decides what the server offers, its rate and its wording. */
@@ -384,6 +386,11 @@ export type TargetNotice = { severity: Severity } & (
   | { kind: 'nodeUpdate'; name: string; node: string; newest: string }
   | { kind: 'deployStarted'; part: DeployPart; from: string | null; to: string; by: string }
   | { kind: 'deployFinished'; part: DeployPart; from: string | null; to: string; outcome: DeployOutcome }
+  /** About the hub's Host: its last Off-host copy failed (`error`, its first log line), and then one went through. */
+  | { kind: 'offhostCopyFailed'; error: string }
+  /** About the hub's Host: no Off-host copy within `maxAgeHours` (`hours` since the last; null: none yet). */
+  | { kind: 'offhostCopyLate'; hours: number | null }
+  | { kind: 'offhostCopyOk'; snapshot: string | null; added: number | null }
 );
 /** What a deploy puts in place: the hub, the dashboard (`web`), a server's Mod or a Host's Agent. */
 export type DeployPart = 'hub' | 'web' | 'mod' | 'agent';
@@ -473,7 +480,27 @@ export type BackupsAnswer =
       growth: number | null;
       /** The free space (bytes) under which the hub warns: the server's `backupMinFreeGB`. */
       minFree: number;
+      /** The hub host's last Off-host copy, for a server whose Backups are in a folder there, with `offhostCopy` on. */
+      offhost?: OffhostCopyStatus;
     };
+/**
+ * The last Off-host copy as the hub read it from the copy job's status file (`hub/src/backups/offhost.ts`). `state`:
+ * ok (a `partial` copy too: a file couldn't be read, the rest was copied; and one or two failed runs in a row after a
+ * good copy within `maxAgeHours`, as the copy target may sleep), failed (from the third failed run in a row, or an
+ * unreadable status file: `error` says why), or late (none yet, or the last good one over `maxAgeHours` ago).
+ * `outcome` is the last run's own word, null before its first; `finished` its end; `lastOk` the last good copy's end;
+ * `failures` the failed runs since; `added` the bytes the last run sent, after deduplication.
+ */
+export type OffhostCopyStatus = {
+  state: 'ok' | 'failed' | 'late';
+  outcome: 'ok' | 'partial' | 'failed' | null;
+  finished: number | null;
+  lastOk: number | null;
+  failures: number;
+  snapshot: string | null;
+  added: number | null;
+  error: string | null;
+};
 /** A server's state over time: up, down (stopped, crashed, offline), hung, or unknown (the hub wasn't running). */
 export type UptimeState = 'up' | 'down' | 'hung' | 'unknown';
 /**

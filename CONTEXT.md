@@ -112,6 +112,14 @@ _Avoid_: rollback
 The world folder a restore moved aside, kept until someone deletes it by hand.
 _Avoid_: old world, backup (it is not one)
 
+**Off-host copy**:
+The hub host's Backups, its database copies and its config, copied every hour to the copy target, so a lost host can be rebuilt. The copy target keeps them, and the hub host can add copies but never delete one. A factorio server's Saves are not in it: they live on its own Host.
+_Avoid_: off-site backup, mirror, snapshot (restic's word, for inside the copy job only)
+
+**Copy target**:
+The machine Off-host copies go to: today the owner's own always-on machine on the tailnet.
+_Avoid_: backup server, remote
+
 ### Packs
 
 **Pack**:

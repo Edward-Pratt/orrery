@@ -1,0 +1,32 @@
+# One Off-host copy of the hub host's Backups, database copies and config to the copy target (deploy/offhost-copy.sh,
+# docs/notes/offhost-copies.md). Started hourly by orrery-offhost-copy.timer; by hand: sudo systemctl start orrery-offhost-copy.service
+# Install, once (as root):
+#   restic 0.19.1 for aarch64, checked against its pinned sha256:
+#     curl -fsSLO https://github.com/restic/restic/releases/download/v0.19.1/restic_0.19.1_linux_arm64.bz2
+#     echo 'a5f64aaab53d51e311fa3829124c5b703f2d14cf187d8640b6be3b2b49376465  restic_0.19.1_linux_arm64.bz2' | sha256sum -c
+#     bunzip2 restic_0.19.1_linux_arm64.bz2 && install -m 755 restic_0.19.1_linux_arm64 /usr/local/bin/restic
+#   /etc/orrery-offhost.env (root, mode 600), from deploy/setup-copy-target.sh's output on the copy target:
+#     RESTIC_REPOSITORY=rest:http://100.x.y.z:8000/orrery-hub/
+#     RESTIC_REST_USERNAME=orrery-hub
+#     RESTIC_REST_PASSWORD=...
+#     RESTIC_PASSWORD=...   (the repository's: keep it off this host too, in a password manager)
+#   sudo cp deploy/orrery-offhost-copy.service deploy/orrery-offhost-copy.timer /etc/systemd/system/ && sudo systemctl daemon-reload
+#   the repository, once: sudo systemd-run --pipe --wait -p User=opc -p EnvironmentFile=/etc/orrery-offhost.env /usr/local/bin/restic init
+#   sudo systemctl enable --now orrery-offhost-copy.timer
+# Only this unit reads /etc/orrery-offhost.env (test-deploy.sh checks that no other unit names it).
+# Edit ExecStart's paths if the hub's folder or a server's backup folder moves: the root, then every path copied.
+[Unit]
+Description=Off-host copy of the orrery hub's backups
+Wants=network-online.target
+After=network-online.target tailscaled.service
+
+[Service]
+Type=oneshot
+User=opc
+EnvironmentFile=/etc/orrery-offhost.env
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+Environment=RESTIC_CACHE_DIR=/var/cache/orrery-offhost
+CacheDirectory=orrery-offhost
+# The first copy is the whole of every Backup (tens of GB) over the copy target's home connection.
+TimeoutStartSec=6h
+ExecStart=/bin/bash /home/opc/orrery/current/deploy/offhost-copy.sh /home/opc/orrery /home/opc/GTNH/backups /home/opc/orrery/db-backups /home/opc/orrery/config.json

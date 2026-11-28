@@ -101,7 +101,7 @@ export async function backupCommand(
   }
   const sub = i.options.getSubcommand();
   if (sub === 'status') {
-    await i.reply(formatBackupStatus(b.backups, Date.now(), b.free));
+    await i.reply(formatBackupStatus(b.backups, Date.now(), b.free, b.offhost));
   } else if (sub === 'list') {
     await i.reply(formatBackupList(b.backups));
   } else {

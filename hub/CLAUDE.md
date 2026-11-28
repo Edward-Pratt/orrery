@@ -68,6 +68,11 @@ Runtime: `discord.js`, and `hono` with its Node adapter `@hono/node-server` (web
   no folder here: its listing is the Agent's `logs` reply, and a `log` request goes out only for a name a fresh
   listing holds (else 404); the Agent checks the name against its own listing again.
 - Restore: the hub passes the restore script only a backup name it listed itself, as an argument (no shell), and only while the linked service is stopped; the script re-checks both and refuses to run as root. A server an Agent runs: only a name its Agent's latest `saves` push holds goes in its `restore` request, only while its pushed service state is inactive or failed; the Agent checks both again and copies the save as the newest, overwriting nothing.
+- Off-host copies (`backups/offhost.ts`): the copy job's status file is read only from the configured absolute path,
+  at most 64 KB, field by field (outcome from a fixed list, numbers finite, a snapshot id hex, log lines cut to 300
+  characters); it drives display and notices only, never a path or a command. Its log is restic's, with the
+  repository, the copy target's address and the credentials already replaced by the job; in a notice's title it goes
+  through `inline()`, in a field through `md()`. The hub never holds the repository or its credentials.
 - Deploys: GitHub is read with `GITHUB_TOKEN` (env only); only a tag GitHub listed, matching `^(hub|web|mod|agent)-v\d+\.\d+\.\d+$`, for
   its own part, ever goes into a unit name; an `agent` one only into that Agent's `deploy` request, never a unit of
   this host's, and the Agent checks it again before its own deploy unit's name. Deploy units are outside `integrations.systemd`: only

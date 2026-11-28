@@ -1,0 +1,12 @@
+# Starts orrery-offhost-copy.service every hour, so a new Backup is off the host within the hour. Persistent: an hour
+# missed while the host was down runs at boot. Install with the service (its header): enable --now this timer.
+[Unit]
+Description=Hourly off-host copy of the orrery hub's backups
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

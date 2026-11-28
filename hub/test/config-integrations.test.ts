@@ -158,3 +158,22 @@ test('GitHub needs a repo; its deploy targets are absolute paths and unit names,
     deploys: { root: '/srv/x', hubUnit: 'orrery-hub.service', hubTemplate: 'orrery-deploy', webTemplate: 'orrery-deploy-web', webDir: '/var/www/orrery' },
   });
 });
+
+test('the host may name its off-host copy job status file, absolute, with a 26 h default age', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'config-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const { integrations: _, ...c } = valid(dir);
+  const host = (offhostCopy: unknown) => validateConfig({ ...c, integrations: { host: { id: 'oracle', offhostCopy } } });
+  assert.deepEqual(host({ status: '/home/opc/orrery/offhost-copy.json' }), []);
+  assert.deepEqual(host({ status: '/x.json', maxAgeHours: 2.5 }), []);
+  assert.deepEqual(host('/x.json'), ['integrations.host: "offhostCopy" must be an object with "status"']);
+  assert.deepEqual(host({ status: 'offhost-copy.json', maxAgeHours: 0 }), [
+    'integrations.host.offhostCopy: "status" must be an absolute path',
+    'integrations.host.offhostCopy: "maxAgeHours" must be a positive number',
+  ]);
+  assert.deepEqual(host({}), ['integrations.host.offhostCopy: "status" is required']);
+
+  const path = join(dir, 'config.json');
+  await writeFile(path, JSON.stringify({ ...c, integrations: { host: { id: 'oracle', offhostCopy: { status: '/x.json' } } } }));
+  assert.deepEqual(loadConfig(path).integrations.host?.offhostCopy, { status: '/x.json', maxAgeHours: 26 });
+});

@@ -110,6 +110,13 @@ export function validateConfig(raw: unknown): string[] {
       }
     }
     hostLimits(host, where);
+    const copy = host.offhostCopy;
+    if (copy !== undefined && !isObj(copy)) err(where, '"offhostCopy" must be an object with "status"');
+    else if (copy) {
+      const status = str(copy, 'status', `${where}.offhostCopy`);
+      if (status !== undefined && !status.startsWith('/')) err(`${where}.offhostCopy`, '"status" must be an absolute path');
+      num(copy, 'maxAgeHours', `${where}.offhostCopy`, (n) => n > 0, 'a positive number');
+    }
   }
   const web = integrations.web;
   checkWeb(checks(errors), web, ids);

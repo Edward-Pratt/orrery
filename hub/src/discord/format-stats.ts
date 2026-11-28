@@ -1,12 +1,14 @@
 // The stats posts: `/status` (a server's rate named and scaled by `rateOf`), `/list`, `/playtime` (`formatLastSeen`),
 // `/top` (`TOP_PERIODS`), `/tps` (a trend, and a Minecraft server's slowest dimensions), `/backup status` and `list`
 // (Backup names escaped: with `md()` as the newest, without a backtick in the list's code spans, as an Agent's come
-// from the game's folder), and the daily summary (`formatSummary`). Player names through `md()`.
+// from the game's folder), and the daily summary (`formatSummary`); both with the hub host's Off-host copy
+// (`formatOffhost`, its error through `md()`) when the answer has one. Player names through `md()`.
 
 import { growthPerDay, type Backup } from '../backups/backups.ts';
 import { rateOf, sparkline } from '../servers/lag.ts';
 import { truncate, type ServerState } from '../servers/servers.ts';
 import type { Summary } from '../stats/summary.ts';
+import type { OffhostCopyStatus } from '../types.ts';
 import { formatBytes, formatDuration } from '../units.ts';
 import { COLORS, DESCRIPTION, embed, FIELD, md, title, type Post } from './format-text.ts';
 
@@ -75,9 +77,26 @@ const totalSize = (backups: Backup[]) => formatBytes(backups.reduce((sum, b) => 
 const formatGrowth = (g: number) => `${g < 0 ? '−' : '+'}${formatBytes(Math.abs(g))}/day`;
 const formatFree = (free: number | null) => (free === null ? 'n/a' : formatBytes(free));
 
-export function formatBackupStatus(backups: Backup[], now: number, free: number | null): Post {
+/** The hub host's last Off-host copy in a field: when, how much it added and its snapshot, or what is wrong. */
+export function formatOffhost(o: OffhostCopyStatus, now: number): string {
+  const ago = (t: number | null) => (t === null ? null : `${formatDuration(Math.max(0, now - t))} ago`);
+  const lastOk = ago(o.lastOk);
+  const tries = o.failures === 1 ? 'the last try' : `the last ${o.failures} tries`;
+  const failed = o.outcome === 'failed' ? `; ${tries} failed: ${md(o.error ?? 'unknown')}` : '';
+  if (o.state === 'failed') return truncate(`❌ failing${lastOk ? `, the last good copy ${lastOk}` : ''}${failed}`, FIELD);
+  if (o.state === 'late') return truncate(`${lastOk ? `⚠️ late: the last good copy was ${lastOk}` : '⚠️ none yet'}${failed}`, FIELD);
+  if (o.outcome === 'failed') return truncate(`the last good copy ${lastOk}${failed}`, FIELD);
+  const added = o.added === null ? '' : `, ${formatBytes(o.added)} added`;
+  const snapshot = o.snapshot === null ? '' : ` (${o.snapshot})`;
+  const partial = o.outcome === 'partial' ? `; some files unreadable: ${md(o.error ?? '')}` : '';
+  return truncate(`${lastOk}${added}${snapshot}${partial}`, FIELD);
+}
+
+const offhostField = (o: OffhostCopyStatus | undefined, now: number) => (o ? [{ name: 'Off-host copy', value: formatOffhost(o, now), inline: false }] : []);
+
+export function formatBackupStatus(backups: Backup[], now: number, free: number | null, offhost?: OffhostCopyStatus): Post {
   const newest = backups[0];
-  if (!newest) return embed({ title: 'Backups', description: 'No backups found.', color: COLORS.orange });
+  if (!newest) return embed({ title: 'Backups', description: 'No backups found.', color: COLORS.orange, fields: offhostField(offhost, now) });
   const growth = growthPerDay(backups);
   return embed({
     title: 'Backups',
@@ -90,6 +109,7 @@ export function formatBackupStatus(backups: Backup[], now: number, free: number 
       { name: 'Total size', value: totalSize(backups), inline: true },
       { name: 'Free disk', value: formatFree(free), inline: true },
       ...(growth === null ? [] : [{ name: 'Growth', value: formatGrowth(growth), inline: true }]),
+      ...offhostField(offhost, now),
     ],
   });
 }
@@ -105,7 +125,7 @@ export function formatBackupList(backups: Backup[]): Post {
   });
 }
 
-export function formatSummary(serverName: string, s: Summary): Post {
+export function formatSummary(serverName: string, s: Summary, now = Date.now()): Post {
   const top = s.top.map((p, i) => `${i + 1}. **${md(p.player)}**: ${formatDuration(p.ms)}`).join('\n') || 'Nobody played.';
   const b = s.backups;
   const backups = b && [`${b.count}`, `${formatBytes(b.total)} total`, `${formatFree(b.free)} free`, ...(b.growth === null ? [] : [formatGrowth(b.growth)])];
@@ -121,6 +141,7 @@ export function formatSummary(serverName: string, s: Summary): Post {
       { name: 'Crashes', value: String(s.crashes), inline: true },
       { name: 'Top players', value: truncate(top, FIELD), inline: false },
       ...(backups ? [{ name: 'Backups', value: backups.join(', '), inline: false }] : []),
+      ...offhostField(s.offhost, now),
     ],
   });
 }

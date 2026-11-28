@@ -9,7 +9,9 @@ import { ACTOR, eventually } from '../fake-agent.ts';
 import { connected, deployConfig, deployHub, restarted, started, TAG } from './agent-deploys-hub.ts';
 
 test('ok only on a matching agentVersion: back on the old release with no result, the deploy fails once its time is up', async (t) => {
-  const h = await deployHub(t);
+  // 1 s for the hello, then for the result: room for the `running` check on a slow runner (300 ms raced it on CI),
+  // and the failure still lands within `eventually`'s 3 s.
+  const h = await deployHub(t, deployConfig(t), 1000);
   const a = await connected(h);
   await started(h, a);
   const back = await restarted(h, a, 'agent-v1.1.0');

@@ -150,7 +150,7 @@ export async function startHub(config: Config, deps: HubDeps): Promise<HubHandle
   );
   const stopNodeCheck = agents && deps.nodeIndex ? startNodeCheck({ agents, hub, fetch: deps.nodeIndex }) : () => {};
   const agentOf = new Map((agentsCfg?.agents ?? []).map((a) => [a.server, a.id]));
-  const { stats, backups } = watchBackups(config, hub, db, agents, agentOf);
+  const { stats, backups, offhost } = watchBackups(config, hub, db, agents, agentOf);
   const services = systemd && new Services(hub, restarts, systemd, config.servers, checkList ?? [], deps.run!, agents); // checked above
   late.services = services;
   services?.start();
@@ -163,6 +163,7 @@ export async function startHub(config: Config, deps: HubDeps): Promise<HubHandle
   const roles = web && new Roles(db.users, (entry) => db.audit(entry));
   const users = roles && new Users(db.users, roles, (entry) => db.audit(entry), { knownServer: (id) => config.servers.some((s) => s.id === id) });
   const frontend = discord ? await deps.startFrontend(hub, stats, restarts, links, discord, users || undefined) : undefined;
+  offhost?.start(); // after the frontend: a failed or late copy at start is a notice it must hear
   const stopPing = config.healthcheckUrl ? startPinger(config.healthcheckUrl, 60_000, deps.get) : () => {};
   const stopSummaries = scheduleSummaries(hub, stats, config.servers); // throws on a bad time
   const DB_UPKEEP_TIME = '04:00'; // local; before the usual 06:00 daily restart
@@ -183,6 +184,7 @@ export async function startHub(config: Config, deps: HubDeps): Promise<HubHandle
     close: () => {
       restarts.stop();
       backups.stop();
+      offhost?.stop();
       playtime.stop();
       lag.stop();
       quests.flush(); // don't lose a pending roll-up

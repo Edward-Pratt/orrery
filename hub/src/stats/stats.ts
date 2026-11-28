@@ -6,12 +6,14 @@
 // folder's only, so none for an Agent's server), `hasLogs`/`logs`/`log` through each server's log source: its
 // folder's logs through `logs.ts`, or for a server an Agent runs the files it serves (`logs` and `log` requests: the
 // listing newest first, and a file asked for only by a name a fresh listing holds; rejects when the Agent can't
-// answer), `summary`, `linkedPlayer(serverId, discordId)` (the name a Discord user linked in that server's game:
+// answer), `summary` (and `backups`, for a server whose Backups are a folder here, with the hub host's last Off-host
+// copy from `OffhostCopy`), `linkedPlayer(serverId, discordId)` (the name a Discord user linked in that server's game:
 // `links` for Minecraft, `factorio_links` for Factorio; the chat relays and `/playtime` use it), `audit`), owning the
 // time windows, `/top` periods and each server's folders. Hub core.
 
 import type { Agents } from '../agents/agents.ts';
 import { backupStats, freeBytes, growthPerDay, listBackups } from '../backups/backups.ts';
+import type { OffhostCopy, OffhostCopyStatus } from '../backups/offhost.ts';
 import type { ServerSettings } from '../config.ts';
 import { findCrashLogs } from '../servers/crashlogs.ts';
 import type { AuditFilter, Db } from './db.ts';
@@ -48,19 +50,23 @@ export class Stats {
   #folders: Map<string, Pick<ServerSettings, 'dir' | 'backupDir' | 'backupMinFreeGB'>>;
   #logSources = new Map<string, LogSource>();
   #backupSources = new Map<string, BackupSource>();
+  #offhost: Pick<OffhostCopy, 'last'> | undefined;
 
   /**
    * `agents`: the Agents whose servers' logs are the files they serve and whose Backups are the saves they push (with
-   * the agents integration).
+   * the agents integration). `offhost`: the hub host's Off-host copies, which hold the Backup folders here (with
+   * `integrations.host.offhostCopy`).
    */
   constructor(
     hub: Pick<ServerHub, 'get'>,
     db: Db,
     servers: Pick<ServerSettings, 'id' | 'dir' | 'backupDir' | 'backupMinFreeGB'>[],
     agents?: Pick<Agents, 'list' | 'request' | 'on'>,
+    offhost?: Pick<OffhostCopy, 'last'>,
   ) {
     this.#hub = hub;
     this.#db = db;
+    this.#offhost = offhost;
     this.#folders = new Map(servers.map((s) => [s.id, s]));
     for (const { id, dir, backupDir } of servers) {
       if (dir) this.#logSources.set(id, { list: () => listLogs(dir), read: (name) => tailLog(dir, name) });
@@ -148,7 +154,8 @@ export class Stats {
     if (!source) return { configured: false };
     const backups = await source.list();
     const minFree = this.#folders.get(serverId)!.backupMinFreeGB * GB;
-    return { configured: true, backups, free: await source.free(), growth: growthPerDay(backups), minFree };
+    const offhost = this.#offhostOf(serverId);
+    return { configured: true, backups, free: await source.free(), growth: growthPerDay(backups), minFree, ...(offhost ? { offhost } : {}) };
   }
 
   /** Crash logs written at or after `sinceMs` in the server folder (none without one, so none for an Agent's). Never throws. */
@@ -189,6 +196,7 @@ export class Stats {
     const players = this.#db.top(serverId, from, to, 1_000_000, at);
     const dir = this.#folders.get(serverId)?.backupDir;
     const backups = dir ? await backupStats(dir) : null;
+    const offhost = this.#offhostOf(serverId);
     return {
       day,
       uptime: this.#db.uptime(serverId, from, to),
@@ -199,7 +207,13 @@ export class Stats {
       starts: this.#db.countEvents(serverId, 'started', from, to),
       crashes: this.#db.countEvents(serverId, 'crashed', from, to),
       ...(backups ? { backups } : {}),
+      ...(backups && offhost ? { offhost } : {}),
     };
+  }
+
+  /** The Off-host copy's state for a server whose Backups are a folder on this host (an Agent's Saves aren't copied). */
+  #offhostOf(serverId: string): OffhostCopyStatus | undefined {
+    return this.#folders.get(serverId)?.backupDir ? (this.#offhost?.last() ?? undefined) : undefined;
   }
 
   /** TPS (null without it), player counts and up/down periods over the last `hours`; see `HistoryAnswer`. */

@@ -14,7 +14,7 @@ top=$(sed -n 's/^Version: *//p' "$dir/changelog.txt" 2> /dev/null | head -n 1 | 
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 cp -R "$dir/." "$T/orrery_$v"
-rm -f "$T/orrery_$v/CLAUDE.md" # notes for agents, not for every player who downloads the mod
+rm -f "$T/orrery_$v/CLAUDE.md" "$T/orrery_$v/.luacheckrc" # notes for agents and CI's lint, not for every player
 jq --arg v "$v" '.version = $v' "$dir/info.json" > "$T/orrery_$v/info.json"
 (cd "$T" && zip -qrX "orrery_$v.zip" "orrery_$v")
 mkdir -p "$out"

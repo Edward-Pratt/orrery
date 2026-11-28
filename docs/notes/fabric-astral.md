@@ -1,7 +1,7 @@
 # Create: Astral: Fabric 1.18.2 packs and the Fabric Mod
 
 Status: design and build on `feat/fabric-astral`, 2026-11-28. Based on `main` at `a69ccd2` (production `hub-v2.25.0`, `web-v0.24.2`,
-`mod-v1.5.0`). Slate card: "Run Create: Astral (Fabric 1.18.2)".
+`mod-v1.5.0`). Slate card #582.
 
 The owner wants to run Create: Astral, a Fabric 1.18.2 modpack, through orrery. Today the hub takes only Forge packs
 (`library-entries.ts`: `LOADERS = ['forge']`) and the Mod exists only for Forge 1.7.10, so a Fabric server would have
@@ -26,6 +26,7 @@ Contents: [Decisions](#decisions), [Measured](#measured), [Glossary](#glossary),
 | Where the code lives | `mod-fabric/`, its own Gradle build (Fabric Loom, Java 17), next to `mod/`. The Minecraft-free classes (`HubClient`, `CommandOutput`) are compiled from `mod/src` by both builds, so the connection code has one copy. |
 | Versions | One Mod version line (`mod-v*`) for both builds; a release attaches `orrery-1.7.10-<v>.jar` and `orrery-1.18.2-<v>.jar`. The hub's Mod deploy already picks the jar by the pack's Minecraft version (`deploy-mod.ts`). |
 | Loader detection | A pack zip with `mods/fabric-api-<version>+<mc>.jar` at its content root is `fabric` for `<mc>` (Create: Astral's launcher is a plain `server.jar`, so its name says nothing); else typed, as today. |
+| Pack updates | While a pack or game update runs on one server of a group, the other is refused its start: the job stops its server and starts it again. A start just run counts as `activating` until systemd's next read (5 s), so two starts can't both slip in. A daily restart of a stopped server is already skipped (`RestartScheduler.schedule` refuses an offline one). |
 | Start script | Create: Astral's `startmc.sh` loops with `while [ true ]; do`, which `LOOP` doesn't match today (`^while true`): `LOOP` learns `while [ true ]`, `while :` and `while true`. It runs `java` from `PATH` (the unit's Java link) and sets `-Xms6G -Xmx6G` (the memory edit matches). |
 | Watchdog | A Backup is overdue only once someone played since the newest, for every server (today only for an Agent's): a server stopped for days under one at a time, or FTB Backups 2's "only after play", must not warn. |
 | Mod's business logic | The root `CLAUDE.md` says the Mod has none; the Fabric Mod keeps that: it only reports FTB Backups 2's log lines, as the Forge Mod does ServerUtilities'. |
@@ -84,11 +85,13 @@ parser; written by New server. The hello's `modVersion` is the jar's version (fr
 
 ## Backups
 
-FTB Backups 2 (`ftbbackups2-fabric-1.18.2-1.0.23`) makes them, in `backups/` under the server folder:
+FTB Backups 2 (`ftbbackups2-fabric-1.18.2-1.0.23`; read at its source, commit `0af8ce7b35` of FTBTeam/FTB-Backups-2,
+the 1.0.23 version bump) makes them, in `backups/` under the server folder (`"backup_location": "."` is the default
+`<server>/backups`):
 
 - **Names**: `<year>-<month>-<day>_<hour>-<minute>-<second>.zip`, unpadded (`2026-11-28_9-5-3.zip`). The hub's
   `BACKUP_NAME` accepts this form beside ServerUtilities'; it sorts Backups by modification time already.
-- **Layout**: the world folder (`world/…`, `level-name`), which `restore-backup.sh` takes (a `level.dat` in exactly one
+- **Layout**: entries relative to the server folder (`world/…`, from `level-name`), which `restore-backup.sh` takes (a `level.dat` in exactly one
   folder). Off-host copies take the folder as GTNH's (the unit's `ExecStart` needs it added: PR #234's note).
 - **When**: its cron, only after play. A Config edit (by hand, from the dashboard) sets `"max_backups": 12` and
   `"backup_cron": "0 0 * * * ?"` (hourly) in `config/ftbbackups2.json`.
@@ -143,8 +146,14 @@ FTB Backups 2 (`ftbbackups2-fabric-1.18.2-1.0.23`) makes them, in `backups/` und
 
 ## Release
 
-Hub minor (Fabric packs, `oneAtATime`), dashboard patch if the loader list is hard-coded there, Mod minor
-(`orrery-1.18.2` jar). Hub first, then the dashboard, then the Mod. No protocol change.
+Hub minor (Fabric packs, FTB names, the played rule, `oneAtATime`), then a Mod minor (both jars, `orrery-1.18.2`
+new). No dashboard change (its loader field is free text), no protocol change. Hub first.
+
+Verified before release: the Fabric jar builds and its mixins are remapped; on a 1.18.2 dev server against a fake hub
+the hello, `started`, the heartbeat, `say`, `cmd` with output (`/list`), `/cmd stop` and `stopping` all work, and
+Mixin's audit loads the three mixin targets with no injection error. Not verified until the smoke: chat, deaths and
+advancements with a real player, `/discord link`, FTB Backups 2 on the real pack, the Forge build (unchanged, run
+by CI), and `release.yml` (first run at the Mod's tag).
 
 ## Out of scope
 

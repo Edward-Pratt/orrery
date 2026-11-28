@@ -87,6 +87,11 @@ replaces the old one; the old connection's close is then ignored (no alert).
 | `unlink` | `player` | in-game `/discord unlink` |
 | `backup` | `ok` (boolean), `detail` | ServerUtilities logs "Backup done in …" or "Error while backing up" |
 
+The Fabric 1.18.2 Mod (`mod-fabric/`) sends the same messages from Fabric's hooks: `started`/`stopping` from
+`ServerLifecycleEvents` (and the same shutdown hook), `heartbeat` without `dims`, `chat`, `death` and `achievement`
+(an advancement vanilla announces) from mixins, `join`/`leave` from `ServerPlayConnectionEvents`, `backup` from FTB
+Backups 2's log lines ("New backup created at …", "Failed to create backup…"), and no `quest`.
+
 An Agent's game connection for a Factorio server sends the same messages (no `achievement`, `quest` or `cmdLate`:
 the hub drops them from it), plus these:
 

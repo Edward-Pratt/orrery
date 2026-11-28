@@ -8,6 +8,11 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// Push needs the Firebase project's client config, app/google-services.json (git-ignored: CI writes it from the
+// GOOGLE_SERVICES_JSON secret). Without it the App builds all the same, with push off (`push/PushSetup.kt`), so a
+// local build and a Dependabot PR (no secrets) still pass.
+if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
+
 val keystore: String? = System.getenv("ANDROID_KEYSTORE_FILE")
 // The hub the App talks to: production's, built in (never typed at login, so a password can't be sent elsewhere).
 // `-PhubUrl=https://…` builds against another; it must be https with no path.
@@ -76,6 +81,8 @@ dependencies {
     implementation(libs.serialization.json)
     implementation(libs.okhttp)
     implementation(libs.okhttp.sse)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
     testImplementation(libs.junit)
     testImplementation(libs.mockwebserver)
     testImplementation(libs.coroutines.test)

@@ -114,7 +114,8 @@ root-only `/etc/orrery-factorio-account.env`, read by `orrery-hub.service` alone
 that no other unit names it): the deploy units load `/etc/orrery.env`, and their `pnpm install` must never see the account.
 Never commit them or put them in `config.json`. The App's release key is four GitHub repo secrets, read only by
 `release.yml`'s android job: `ANDROID_KEYSTORE` (the keystore, base64), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and
-`ANDROID_KEY_PASSWORD`. **Keep an offline copy of the keystore**: if it is lost, no later APK installs over the old one
+`ANDROID_KEY_PASSWORD`; `GOOGLE_SERVICES_JSON` (the Firebase project's Android client config, which names the project:
+the repo is public) is written into `android/app/` by CI and the release job. **Keep an offline copy of the keystore**: if it is lost, no later APK installs over the old one
 (Android refuses a different signature). `FCM_SERVICE_ACCOUNT` (the Firebase service account's key, its JSON in base64,
 for the Android App's push with `integrations.web.push`) lives in the root-only `/etc/orrery-fcm.env`, read the same way by
 `orrery-hub.service` alone (`EnvironmentFile=-`; `test-deploy.sh` checks no other unit names it); the hub sends Google only

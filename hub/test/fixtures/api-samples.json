@@ -588,5 +588,19 @@
       "kind": "serviceFailed",
       "unit": "caddy.service"
     }
+  ],
+  "push": [
+    {
+      "kind": "problem",
+      "tag": "server:gtnh:state",
+      "title": "gtnh crashed",
+      "body": "It stopped without a clean stop"
+    },
+    {
+      "kind": "recovery",
+      "tag": "check:site:checkDown",
+      "title": "Check site is up",
+      "body": "90 ms"
+    }
   ]
 }

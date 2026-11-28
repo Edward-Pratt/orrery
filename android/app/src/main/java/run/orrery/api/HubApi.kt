@@ -9,6 +9,7 @@ package run.orrery.api
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.ListSerializer
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -40,19 +41,61 @@ class HubApi(
 
     suspend fun me(): Me = call(get("me"), Me.serializer())
 
+    suspend fun integrations(): Integrations = call(get("integrations"), Integrations.serializer())
+
+    suspend fun servers(): List<ServerCard> = call(get("servers"), ListSerializer(ServerCard.serializer()))
+
+    suspend fun services(): List<ServiceStatus> = call(get("services"), ListSerializer(ServiceStatus.serializer()))
+
+    suspend fun checks(): List<CheckStatus> = call(get("checks"), ListSerializer(CheckStatus.serializer()))
+
+    suspend fun hosts(): List<HostNow> = call(get("hosts"), ListSerializer(HostNow.serializer()))
+
+    /** A countdown restart in `minutes` (0: now). */
+    suspend fun restart(server: String, minutes: Int) {
+        call<Unit>(post(path("servers", server, "restart"), "{\"minutes\":$minutes}"), null)
+    }
+
+    suspend fun cancelRestart(server: String) {
+        call<Unit>(post(path("servers", server, "restart", "cancel"), "{}"), null)
+    }
+
+    suspend fun backup(server: String): CommandOutput = call(post(path("servers", server, "backup"), "{}"), CommandOutput.serializer())
+
+    /** `verb` is start, stop or restart; the answer says when a countdown runs it. */
+    suspend fun serviceAction(service: String, verb: String): ServiceActionAnswer =
+        call(post(path("services", service, verb), "{}"), ServiceActionAnswer.serializer())
+
+    /** The event stream's request after event `lastId` (0: all the hub keeps); null without a session. */
+    internal fun streamRequest(lastId: Long): Request? {
+        val token = tokens.get() ?: return null
+        return Request.Builder().url(base.resolve("api/events")!!).header("Authorization", "Bearer $token")
+            .apply { if (lastId > 0) header("Last-Event-ID", lastId.toString()) }.build()
+    }
+
+    /** The stream's 401: the session ended. */
+    internal fun streamLoggedOut() {
+        loggedOut()
+    }
+
     /** Ends this session on the hub, then here; a session already gone is logged out all the same. */
     suspend fun logout() {
         try {
-            call(post("logout", "{}"), null)
+            call<Unit>(post("logout", "{}"), null)
         } catch (_: LoggedOut) {
         } finally {
             tokens.clear()
         }
     }
 
+    /** `/api/<segments>`, each segment escaped (ids are the hub's config ids, but never trusted as a path). */
+    private fun path(vararg segments: String): HttpUrl = base.newBuilder().addPathSegment("api").apply { segments.forEach { addPathSegment(it) } }.build()
+
     private fun get(path: String) = Request.Builder().url(base.resolve("api/$path")!!).get()
 
-    private fun post(path: String, json: String) = Request.Builder().url(base.resolve("api/$path")!!).post(json.toRequestBody(JSON))
+    private fun post(path: String, json: String) = post(base.resolve("api/$path")!!, json)
+
+    private fun post(url: HttpUrl, json: String) = Request.Builder().url(url).post(json.toRequestBody(JSON))
 
     /** Runs a request; `serializer` null for an answer with no body. */
     private suspend fun <T> call(builder: Request.Builder, serializer: KSerializer<T>?, authed: Boolean = true): T =

@@ -114,15 +114,18 @@ a title ("gtnh crashed") and a one-line body, which `select.ts` writes.
   Only a bearer session may register.
 - A new table `app_devices (session_id, fcm_token, name, created)`. **A device lives only as long as its session**:
   every path that ends a session (logout, a disabled or deleted user, a password change and Log out everywhere,
-  through the session deletes in `hub/src/users/store.ts` once Users moves them there; expiry through the prune at
-  `db.ts:438`) deletes its devices in the same transaction. Otherwise a disabled user's phone would keep getting
+  through the session deletes in `hub/src/users/store.ts`, expiry through its nightly `pruneSessions`) deletes the
+  devices it leaves without a session in the same statement run, and a push goes only to a device whose session is
+  unexpired and whose user is enabled (`Devices.live`), so a missed path would still send nothing. Otherwise a disabled user's phone would keep getting
   alerts. The hub's SQLite runs without `PRAGMA foreign_keys`, so no `ON DELETE CASCADE` does this: the deletes are
   explicit, with a test for each of the three paths.
 - Android 13 and later show nothing without the `POST_NOTIFICATIONS` permission: the App asks for it right after the
   first login, registers the phone only once it is granted, and Settings says "Notifications are blocked" with a
   button to Android's settings when it was refused.
-- `hub/src/stats/db.ts` is 42 KB and over the cap: the table and its queries go in their own module, after a pure move
-  if `Db` needs opening up for it.
+- The table is made by `users/store.ts` beside `user_sessions`; its queries are `hub/src/push/devices.ts`, held by `Db`
+  as `db.devices`.
+- The register answer is `{ push }` (`AppDeviceAnswer`): false when the hub sends none (no `integrations.web.push`, or
+  no key), which is how the App's Settings knows to say "Push is off on the hub".
 
 ### Sending
 
@@ -133,7 +136,8 @@ a title ("gtnh crashed") and a one-line body, which `select.ts` writes.
   about 100 lines and fully testable with a fake `fetch`. The tradeoff: Google's API changes are ours to follow.
 - Data-only messages with Android priority `high` for problems and `normal` for recoveries; the App builds the
   notification itself, on two channels: **Problems** (sound) and **Recoveries** (silent).
-- An answer of `UNREGISTERED` (404) or `INVALID_ARGUMENT` on the token deletes that device. Other failures are logged
+- An answer of `UNREGISTERED` (404) deletes that device. `INVALID_ARGUMENT` (400) does not: it also means a bad
+  message, and dropping on it could wipe every device. Other failures are logged
   and dropped: no queue, no retry (the next alert is the retry). Sends never block the hub's event loop.
 - Off unless switched on: `integrations.web.push` in `config.json` (`{ "projectId": "…" }`), and the key below. With
   the section and no key the hub warns at start and sends nothing; the App's Settings then says "Push is off on the
@@ -143,7 +147,7 @@ a title ("gtnh crashed") and a one-line body, which `select.ts` writes.
 
 - A new root-only `/etc/orrery-fcm.env` holding `FCM_SERVICE_ACCOUNT` (the key's JSON, base64), read by
   `orrery-hub.service` alone through `EnvironmentFile=-/etc/orrery-fcm.env`, like the Factorio account file: the
-  deploy units load `/etc/orrery.env`, and their `npm ci` must never see it. `test-deploy.sh` checks that no other
+  deploy units load `/etc/orrery.env`, and their `pnpm install` must never see it. `test-deploy.sh` checks that no other
   unit names it.
 - Staging gets none.
 - The App's `google-services.json` (the Firebase project's client config) is not a secret, but the repo is public and

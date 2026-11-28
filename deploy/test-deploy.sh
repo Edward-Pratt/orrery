@@ -160,6 +160,8 @@ check 'a failed web install writes failed and keeps the build' '! web web-v1.0.4
 
 check 'only the hub unit loads the Factorio account file: no deploy unit does' \
   '[[ $(grep -l orrery-factorio-account.env "$HERE"/*.service) == "$HERE/orrery-hub.service" ]]'
+check 'only the hub unit loads the Firebase key file: no deploy unit does' \
+  '[[ $(grep -l orrery-fcm.env "$HERE"/*.service) == "$HERE/orrery-hub.service" ]]'
 check 'only the off-host copy unit loads the copy target'"'"'s credentials: neither the hub nor a deploy unit does' \
   '[[ $(grep -l orrery-offhost.env "$HERE"/*.service) == "$HERE/orrery-offhost-copy.service" ]]'
 check 'the token never appears in a log or a status file' '[[ -s $T/all ]] && ! grep -qF "$GITHUB_TOKEN" "$R/deploy-status.json" "$T/all" &&

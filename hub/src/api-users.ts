@@ -1,5 +1,5 @@
 // The HTTP API's types for Users (`docs/notes/users.md`), re-exported by `api.ts`: the logged-in user (`Me`, with the
-// permissions they hold as `PermissionHeld`), the login and invite bodies (`LoginRequest`, `AppSession`, `InviteInfo`,
+// permissions they hold as `PermissionHeld`), the login and invite bodies (`LoginRequest`, `AppSession`, `AppDeviceRequest`, `AppDeviceAnswer`, `InviteInfo`,
 // `PasswordRequest`, `PasswordChange`), the Users page's (`UserView`, `UserGrant`, `GrantRequest`, `NewUserRequest`,
 // `UserChange`, `InviteAnswer`, `RoleView`, `RoleRequest`) and the vocabulary (`Permission`, `PermissionInfo`, from
 // `users/permissions.ts`). Imports only that pure file, so it compiles without `@types/node`, as `api.ts` does.
@@ -21,6 +21,10 @@ export type LoginRequest = { username: string; password: string };
  * Bearer <token>`; no cookie. Its failures are `POST /api/login`'s.
  */
 export type AppSession = { token: string };
+/** `POST /api/app/devices` (bearer sessions only): this phone's FCM registration token and its name. */
+export type AppDeviceRequest = { fcmToken: string; name: string };
+/** Its answer: `push` false when the hub sends none (no `integrations.web.push`, or no key). */
+export type AppDeviceAnswer = { push: boolean };
 /** `GET /api/invites/:token`: whom the invite is for; 404 when it is unknown, used or expired. */
 export type InviteInfo = { username: string };
 /** `POST /api/invites/:token`: the password to set (12 to 256 characters); 204 and logged in. */

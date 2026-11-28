@@ -13,7 +13,7 @@
 // channels keyed by server id, optional `alertsChannel` for the host, services and checks), `integrations.systemd`
 // (id, unit name; the only units the hub touches), `integrations.checks` (id, URL, `intervalSeconds` ≥ 30, optional
 // linked `service`), `integrations.host` (id, mounts, memory and disk limits; defaulted by `loadConfig`),
-// `integrations.web` (port, public URL, session days, the Status page; the Discord login's keys warn, `web-config.ts`),
+// `integrations.web` (port, public URL, session days, the Status page, the App's `push`; the Discord login's keys warn, `web-config.ts`),
 // `integrations.github` (`repo`, `newerAfterDays` (14), and `deploys`: the hub's root, hub
 // unit, deploy unit templates and dashboard folder, defaulted to production's `PRODUCTION_DEPLOYS`; paths absolute,
 // unit names checked; with GitHub on, `dbPath` must be a file directly in that root, never under `current/`, which
@@ -91,6 +91,8 @@ export type WebIntegration = {
   sessionDays: number;
   /** The Status page's servers, by id, in the order shown; without it there is no Status page. */
   status?: { servers: string[] };
+  /** Push to the App's phones through this Firebase project (with `FCM_SERVICE_ACCOUNT`); without it, none. */
+  push?: { projectId: string };
 };
 
 /** A URL requested every `intervalSeconds`; up means HTTP 2xx within the request timeout. May name its service. */

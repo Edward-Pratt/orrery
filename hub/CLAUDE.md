@@ -11,6 +11,7 @@ pnpm users invite <name> [config]   # the break-glass invite: a new name becomes
 pnpm start          # node src/index.ts; reads ./config.json (or argv[2]), env DISCORD_TOKEN (only with integrations.discord),
                     # GITHUB_TOKEN (with integrations.github; also lets the library fetch Actions artifacts),
                     # FACTORIO_USERNAME and FACTORIO_TOKEN (optional, for game updates' mod links; without both, a warning, and every game update is refused: each has `orrery`, a portal mod)
+                    # FCM_SERVICE_ACCOUNT (optional, the App's push with integrations.web.push; without it, a warning, and no push)
 ```
 
 ## TypeScript constraints (type stripping)
@@ -30,7 +31,7 @@ with its types `config-types.ts`, defaults `config-defaults.ts`, validation `con
 `api-users.ts`) and three small helpers (`daily.ts`,
 `units.ts`, `lines.ts`: both ports' line reader). Everything else is in a folder per feature, named as CONTEXT.md names it, each with a CLAUDE.md saying
 what its files hold: `servers/`, `agents/`, `services/`, `backups/`, `packs/`, `updates/`, `discord/`, `web/`,
-`stats/`, `users/`. Each file starts with a comment that says its job and its contract: read it before changing the file, and
+`stats/`, `users/`, `push/` (the App's phones and push; wired by `start-push.ts`). Each file starts with a comment that says its job and its contract: read it before changing the file, and
 change it with the file. `start.ts` wires them all from config (through its `start-*.ts` parts), so it is the map. Tests mirror the folders under
 `test/`; `test/fake-mod.ts` and `test/fake-agent.ts` serve them all.
 
@@ -116,6 +117,15 @@ Runtime: `discord.js`, and `hono` with its Node adapter `@hono/node-server` (web
   nowhere else: no answer, event, audit entry, log line or error holds it (the report has only `game_password_set`),
   and the hub's refusals name the field, never the value. What the Agent reports (`settings`, `rolledBack`, its
   refusals) is untrusted: it drives display, audit text and refusals only, never a command or a path.
+- Push (`push/`): a phone is registered only by a bearer session (`POST /api/app/devices`: an FCM token of letters,
+  digits, `:`, `_` and `-`, at most 4096; a name cut of control characters, at most 64) and lives only as long as it:
+  every session delete in `users/store.ts` deletes the devices it orphans, and a push goes only to `Devices.live` (an
+  unexpired session of an enabled user). What a push says is fixed words with ids, names and numbers (`select.ts`),
+  never an error, a detail, a reason or log text: it goes through Google. `fcm.ts` asks only `oauth2.googleapis.com`
+  and `fcm.googleapis.com` (the project id checked by `PROJECT_ID` before it is a path), follows no redirect, cuts each
+  request at 10 s, drops a device only on a 404, and never logs the key, the JWT, an access token or a device token.
+  `FCM_SERVICE_ACCOUNT` is env only (`/etc/orrery-fcm.env`, the hub unit's alone); without it, or with a broken one,
+  the hub warns and sends nothing.
 - `/cmd`, `/restart`, `/backup`: `adminRefusal` (`discord/admin.ts`): a member linked to a User (the Users page's Discord
   id, owners only) by that User's grants on the channel's server (`servers.console`, `servers.control`), never the role;
   a disabled one by nothing; an unlinked member by the admin role until the Users cleanup release; with web off (no `Users`), the role alone. `/cmd` then `deferReply`. Every action on a server (commands via `runCommand`, restarts scheduled

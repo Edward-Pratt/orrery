@@ -118,7 +118,8 @@ export class Updates {
       this.#starting = false;
     }
     if (!job) return;
-    if (job.backup) this.#o.saves.hold(job.backup);
+    // Only an update still to end holds its backup (`#finish` releases it): a finished one's hold has nothing to release it.
+    if (job.backup && job.phase !== 'done') this.#o.saves.hold(job.backup);
     if (job.phase === 'done') {
       this.#done = doneMsg(job);
       return this.#flush();

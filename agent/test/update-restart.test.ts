@@ -2,7 +2,8 @@
 // rolled back from `state/update.json`, a restart in the stop step leaving a server stopped before the update stopped
 // (and starting one the hub stopped), and an `updateDone` kept until a connect, and while its write fails
 // (`update.json` kept, sent again on each connect, a new `update` refused meanwhile); a planted
-// `/srv/factorio/update.json` (and `/srv/factorio/state/update.json`) ignored, a malformed own one removed.
+// `/srv/factorio/update.json` (and `/srv/factorio/state/update.json`) ignored, a malformed own one removed; a finished
+// update found after a restart holds no save (nothing would release it).
 import assert from 'node:assert/strict';
 import { mkdir, readFile, readdir, readlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -43,6 +44,23 @@ test("an updateDone whose write failed stays pending: update.json kept, sent aga
   await eventually(() => w.steps().find((m) => m.id === 'u2' && m.step === 'stop'), 5000, "u2's stop");
   await w.u.cancel();
   await eventually(() => w.sent.find((m) => m.type === 'updateDone' && m.id === 'u2'), 5000, "u2's updateDone");
+});
+
+test('a finished update found after a restart is reported again and holds no save: nothing would release it', async (t) => {
+  const w = await world(t);
+  const backup = 'orrery-pre-update-2.1.24-20260101T000000Z.zip';
+  const job = {
+    id: 'u1', factorio: '2.1.25', mods: [], expect: null, from: { factorio: '2.1.24', mods: null },
+    label: { from: '2.1.24 · 1 mod', to: '2.1.25 · 1 mod' }, previous: 'releases/2.1.24', backup, phase: 'done', outcome: 'ok', resumed: true,
+  };
+  await writeFile(join(w.state, 'update.json'), JSON.stringify(job));
+  const held = new Set<string>();
+  w.saves.hold = (name) => void held.add(name);
+  w.saves.release = (name) => void held.delete(name);
+  await w.restart().start();
+  const done = await w.done();
+  assert.deepEqual([done.id, done.outcome], ['u1', 'ok']);
+  assert.deepEqual([...held], [], 'its backup can be pruned again');
 });
 
 test('a restart of the agent mid-swap rolls back from state/update.json', async (t) => {

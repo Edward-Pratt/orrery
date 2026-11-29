@@ -39,7 +39,7 @@ import { HostSampler } from './host.ts';
 import { HubClient } from './hub.ts';
 import { AGENT_LOG, AgentLog, Logs, logTo } from './logs.ts';
 import { Moderation } from './moderation.ts';
-import { RconSession } from './rcon.ts';
+import { RconSession } from './rcon-session.ts';
 import { Saves } from './saves.ts';
 import { GameSettings } from './settings.ts';
 import { ServiceWatch } from './service.ts';

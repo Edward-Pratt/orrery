@@ -6,7 +6,8 @@
 // accepted one, a Mod's or an Agent's (`open`), is welcomed and its server online, replacing an older one without an
 // alert, its messages handled by `dispatch.ts`. When it closes (`closed`): `stopping` first is a stop, else a crash;
 // but one an Agent's, closing while that Agent connection is up, waits `settleMs` (5 s) for that one to close too
-// (then the Agent is lost, `agentDown`), else it crashed (`settle`). `offline` counts each going away in `downs`.
+// (then the Agent is lost, `agentDown`), else it crashed (`settle`). `agentDown`: a factorio server's Agent left, so its
+// game connection is dropped and the server `lost`. `offline` counts each going away in `downs`.
 // Hub core.
 
 import type { Socket } from 'node:net';
@@ -117,4 +118,22 @@ function checkHello(c: ServerCtx, hello: Hello): string | null {
   const cfg = c.configs.get(hello.serverId);
   if (!cfg?.token || !tokenMatches(cfg.token, hello.token)) return 'unknown serverId or bad token';
   return null;
+}
+
+/**
+ * A factorio server's Agent left, by `bye` or lost: its game connection (if any) is dropped and the server is `lost`
+ * (unknown, nothing posted), even if that connection had just closed without `stopping`.
+ */
+export function agentDown(c: ServerCtx, serverId: string): void {
+  c.agentsUp.delete(serverId);
+  const settling = c.settling.get(serverId);
+  clearTimeout(settling);
+  c.settling.delete(serverId);
+  const conn = c.conns.get(serverId);
+  if (conn) {
+    c.conns.delete(serverId); // its close is then not a crash
+    offline(c, serverId);
+    conn.socket.destroy();
+  }
+  if (!c.closing) emitLifecycle(c, serverId, 'lost');
 }

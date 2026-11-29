@@ -5,32 +5,30 @@
 // stays unknown: a factorio server whose Agent isn't connected, a minecraft one while the Mod port isn't open
 // (`listen`, only with `integrations.minecraft`)), the Agent rules (`agentUp`/`agentDown`: an Agent leaving drops its
 // server's game connection and makes it `lost`), `downs(id)` (how many times a server's game connection went away
-// since the hub started, counted whether or not its down event fits the lifecycle budget), `say`, `broadcast(id, text,
-// by)` (a hub line in game, such as a countdown's: a Mod's server runs `say <text>` through `runCommand`, audited as
-// `by`; a factorio server's Agent gets a `notice`, cleaned like `say`, and builds the game's command itself),
-// `backup(id, by)` (a Backup now: a Mod's server runs `backup start` through `runCommand`, resolving with its output; a
-// factorio server's Agent gets `save`, audited as `backup`, resolving with none; the game's `backup` event follows
-// either way), `runCommand`, `audit` (entries go to the `HubOptions.audit` sink: the database), `event` emitter (game,
-// lifecycle and hub-core `notice` events, plus `say` for chat sent in game, with its `source` (`discord` or
-// `dashboard`), `console` for command output, late output included, `tps` and `paused` from heartbeats), `publish`
-// (hub-core modules put typed notices — kind, severity, details — on it), `modVersion` (what a server's Mod reported
-// in its latest hello, kept after it disconnects), and `publishTarget` for notices about the host, a service, a check
-// or a deploy (`target` events, apart from server `event`s so server handlers never see them). The API frontends use.
-// The class owns the state, the listener and every socket; its flows share that state (`ServerCtx`, `server-ctx.ts`):
-// a connection's handshake, open and close (`connections.ts`), its messages and hung detection (`dispatch.ts`), the
-// lifecycle events and a factorio server's budget for them (`lifecycle-budget.ts`), `runCommand` (`commands.ts`), and
-// the text and hello checks (`server-text.ts`). This file re-exports the names callers import from it.
+// since the hub started, counted whether or not its down event fits the lifecycle budget), what it sends in game
+// (`say`, `broadcast`, `backup`, `sendLinkResult`), `runCommand`, `audit` (entries go to the `HubOptions.audit` sink: the
+// database), `event` emitter (game, lifecycle and hub-core `notice` events, plus `say` for chat sent in game, with its
+// `source` (`discord` or `dashboard`), `console` for command output, late output included, `tps` and `paused` from
+// heartbeats), `publish` (hub-core modules put typed notices — kind, severity, details — on it), `modVersion` (what a
+// server's Mod reported in its latest hello, kept after it disconnects), and `publishTarget` for notices about the
+// host, a service, a check or a deploy (`target` events, apart from server `event`s so server handlers never see
+// them). The API frontends use.
+// The class owns the listener and every socket; the state (`newCtx`) is shared with its flows (`ServerCtx`,
+// `server-ctx.ts`): a connection's handshake, open and close and an Agent leaving (`connections.ts`), its messages and
+// hung detection (`dispatch.ts`), hung detection's and the grace period's timers (`liveness.ts`), the lifecycle events
+// and a factorio server's budget for them (`lifecycle-budget.ts`), `runCommand` (`commands.ts`), what it sends in game
+// (`outgoing.ts`), and the text and hello checks (`server-text.ts`). This file re-exports the names callers import from
+// it.
 
 import { EventEmitter } from 'node:events';
 import { createServer, type AddressInfo, type Server, type Socket } from 'node:net';
-import { LIMITS, type ModMsg } from '../protocol.ts';
+import type { ModMsg } from '../protocol.ts';
 import type { Announcement, AuditEntry, ChatSource, HubEvent, Notice, ServerState, TargetEvent } from '../types.ts';
 import { runCommand } from './commands.ts';
-import { offline, open, readHandshake } from './connections.ts';
-import { checkHung } from './dispatch.ts';
-import { emitLifecycle, type LifecycleBudget } from './lifecycle-budget.ts';
-import { send, type Conn, type HubOptions, type Late, type ServerConfig, type ServerCtx } from './server-ctx.ts';
-import { mcText } from './server-text.ts';
+import { agentDown, open, readHandshake } from './connections.ts';
+import { clearTimers, startLiveness } from './liveness.ts';
+import { backup, broadcast, say, sendLinkResult } from './outgoing.ts';
+import { newCtx, type HubOptions, type ServerConfig, type ServerCtx } from './server-ctx.ts';
 
 export { CommandRefused } from './commands.ts';
 export type { HubOptions, ServerConfig } from './server-ctx.ts';
@@ -66,52 +64,23 @@ export type {
  * Server events are `event`s; events about the host, services and checks are `target`s, so server handlers never see them.
  */
 export class ServerHub extends EventEmitter<{ event: [HubEvent]; target: [TargetEvent] }> {
-  #c: ServerCtx; // what the flows share with this (`server-ctx.ts`)
-  #configs = new Map<string, ServerConfig>();
-  #states = new Map<string, ServerState>();
-  #conns = new Map<string, Conn>();
-  #modVersions = new Map<string, string>(); // kept after a disconnect: what the server last ran
-  #downs = new Map<string, number>(); // times each server's game connection went away (`downs`)
+  #c: ServerCtx; // the state, and what the flows share with this (`server-ctx.ts`)
   #sockets = new Set<Socket>(); // every accepted or attached socket, including ones still before the handshake
-  #agentsUp = new Set<string>(); // factorio servers whose Agent connection is up
-  #settling = new Map<string, NodeJS.Timeout>(); // factorio servers whose game connection closed, waiting on the Agent
-  #lifecycle = new Map<string, LifecycleBudget>(); // factorio servers' lifecycle budgets, kept across connections
   #server: Server | null = null;
-  #timer: NodeJS.Timeout | undefined;
-  #grace: NodeJS.Timeout | undefined;
-  #late = new Map<string, Late>(); // command id -> handler for output that arrives after the result
+  #stopLiveness: () => void = () => {}; // hung detection and the grace period, from `start`
   #graceMs: number;
   #audit: (entry: AuditEntry) => void;
 
   constructor(servers: ServerConfig[], opts: HubOptions = {}) {
     super();
-    for (const s of servers) {
-      if (s.token !== undefined && s.token.length < 16) throw new Error(`server "${s.id}": token must be at least 16 characters`);
-      this.#configs.set(s.id, s);
-      this.#states.set(s.id, { id: s.id, name: s.name, game: s.game, online: false, hung: false, paused: false, tps: null, players: [], dims: [] });
-    }
     this.#graceMs = opts.graceMs ?? 60_000; // longer than the mod's 30 s max reconnect backoff
     this.#audit = opts.audit ?? (() => {});
-    this.#c = {
-      configs: this.#configs,
-      states: this.#states,
-      conns: this.#conns,
-      modVersions: this.#modVersions,
-      downs: this.#downs,
-      agentsUp: this.#agentsUp,
-      settling: this.#settling,
-      lifecycle: this.#lifecycle,
-      late: this.#late,
-      listening: false,
-      closing: false,
-      hungMs: opts.hungMs ?? 30_000,
-      cmdTimeoutMs: opts.cmdTimeoutMs ?? 10_000,
-      lateMs: opts.lateMs ?? 15 * 60_000, // Discord allows interaction follow-ups for 15 minutes
-      helloTimeoutMs: opts.helloTimeoutMs ?? 5_000,
-      settleMs: opts.settleMs ?? 5_000,
-      emit: (e) => this.emit('event', e),
-      audit: (actor, action, target, details) => this.audit(actor, action, target, details),
-    };
+    this.#c = newCtx(
+      servers,
+      opts,
+      (e) => this.emit('event', e),
+      (actor, action, target, details) => this.audit(actor, action, target, details),
+    );
   }
 
   /**
@@ -119,15 +88,7 @@ export class ServerHub extends EventEmitter<{ event: [HubEvent]; target: [Target
    * hub always calls it.
    */
   start(): void {
-    this.#timer = setInterval(() => checkHung(this.#c), Math.min(5_000, this.#c.hungMs / 2));
-    // Servers still not connected after the grace period are down (else uptime stays 'unknown' forever); one that
-    // can't connect stays unknown: a factorio server whose Agent isn't connected, a minecraft one with no Mod port.
-    this.#grace = setTimeout(() => {
-      for (const s of this.#states.values()) {
-        const canConnect = s.game === 'factorio' ? this.#agentsUp.has(s.id) : this.#c.listening;
-        if (!this.#conns.has(s.id) && canConnect) emitLifecycle(this.#c, s.id, 'offline');
-      }
-    }, this.#graceMs);
+    this.#stopLiveness = startLiveness(this.#c, this.#graceMs);
   }
 
   /** Opens the Mod port. Resolves with the bound port (pass 0 for a random one). */
@@ -145,21 +106,18 @@ export class ServerHub extends EventEmitter<{ event: [HubEvent]; target: [Target
 
   close(): Promise<void> {
     this.#c.closing = true;
-    clearInterval(this.#timer);
-    clearTimeout(this.#grace);
-    for (const timer of this.#settling.values()) clearTimeout(timer);
-    for (const b of this.#lifecycle.values()) clearTimeout(b.timer);
-    for (const late of this.#late.values()) clearTimeout(late.timer);
+    this.#stopLiveness();
+    clearTimers(this.#c);
     for (const socket of this.#sockets) socket.destroy();
     return new Promise((resolve) => (this.#server ? this.#server.close(() => resolve()) : resolve()));
   }
 
   list(): ServerState[] {
-    return [...this.#states.values()].map((s) => ({ ...s, players: [...s.players], dims: [...s.dims] }));
+    return [...this.#c.states.values()].map((s) => ({ ...s, players: [...s.players], dims: [...s.dims] }));
   }
 
   get(id: string): ServerState | undefined {
-    const s = this.#states.get(id);
+    const s = this.#c.states.get(id);
     return s && { ...s, players: [...s.players], dims: [...s.dims] };
   }
 
@@ -169,12 +127,12 @@ export class ServerHub extends EventEmitter<{ event: [HubEvent]; target: [Target
    * budget, so a restart countdown can tell the server went down since it began without that event.
    */
   downs(id: string): number {
-    return this.#downs.get(id) ?? 0;
+    return this.#c.downs.get(id) ?? 0;
   }
 
   /** The version the server's Mod reported in its latest hello; undefined if it never connected. */
   modVersion(id: string): string | undefined {
-    return this.#modVersions.get(id);
+    return this.#c.modVersions.get(id);
   }
 
   /**
@@ -182,13 +140,7 @@ export class ServerHub extends EventEmitter<{ event: [HubEvent]; target: [Target
    * username or the name they linked). False if the server is offline or the text is empty after cleaning.
    */
   say(id: string, author: string, message: string, source: ChatSource): boolean {
-    const conn = this.#conns.get(id);
-    const text = mcText(message, 256);
-    if (!conn || !text) return false;
-    const msg = { type: 'say', author: mcText(author, 32) || '?', message: text, source } as const;
-    send(conn.socket, msg);
-    this.emit('event', { ...msg, serverId: id });
-    return true;
+    return say(this.#c, id, author, message, source);
   }
 
   /**
@@ -197,13 +149,7 @@ export class ServerHub extends EventEmitter<{ event: [HubEvent]; target: [Target
    * game's command itself. Rejects if the server is offline or the text is empty after cleaning.
    */
   broadcast(id: string, text: string, by: string): Promise<void> {
-    if (this.#states.get(id)?.game !== 'factorio') return this.runCommand(id, `say ${text}`, by).then(() => {});
-    const conn = this.#conns.get(id);
-    const message = mcText(text, LIMITS.message);
-    if (!conn) return Promise.reject(new Error(`${this.#states.get(id)!.name} is offline`));
-    if (!message) return Promise.reject(new Error('empty notice'));
-    send(conn.socket, { type: 'notice', message });
-    return Promise.resolve();
+    return broadcast(this.#c, id, text, by);
   }
 
   /**
@@ -212,12 +158,7 @@ export class ServerHub extends EventEmitter<{ event: [HubEvent]; target: [Target
    * save itself. Either way the game's `backup` event follows when it is done. Rejects if the server is offline.
    */
   backup(id: string, by: string): Promise<string[]> {
-    if (this.#states.get(id)?.game !== 'factorio') return this.runCommand(id, 'backup start', by);
-    const conn = this.#conns.get(id);
-    if (!conn) return Promise.reject(new Error(`${this.#states.get(id)!.name} is offline`));
-    this.audit(by, 'backup', id, 'save');
-    send(conn.socket, { type: 'save' });
-    return Promise.resolve([]);
+    return backup(this.#c, id, by);
   }
 
   /** Puts a hub-core notice about a server on the event stream. */
@@ -237,10 +178,7 @@ export class ServerHub extends EventEmitter<{ event: [HubEvent]; target: [Target
 
   /** Tells a player in game how their `/discord link` or `unlink` went. False if the server is offline. */
   sendLinkResult(id: string, player: string, ok: boolean, message: string): boolean {
-    const conn = this.#conns.get(id);
-    if (!conn) return false;
-    send(conn.socket, { type: 'linkResult', player, ok, message });
-    return true;
+    return sendLinkResult(this.#c, id, player, ok, message);
   }
 
   /** Records an action on server `target` in the audit log. */
@@ -272,7 +210,7 @@ export class ServerHub extends EventEmitter<{ event: [HubEvent]; target: [Target
 
   /** A factorio server's Agent connection is up: its game connection may come, and it is offline until it does. */
   agentUp(serverId: string): void {
-    this.#agentsUp.add(serverId);
+    this.#c.agentsUp.add(serverId);
   }
 
   /**
@@ -280,17 +218,7 @@ export class ServerHub extends EventEmitter<{ event: [HubEvent]; target: [Target
    * (unknown, nothing posted), even if that connection had just closed without `stopping`.
    */
   agentDown(serverId: string): void {
-    this.#agentsUp.delete(serverId);
-    const settling = this.#settling.get(serverId);
-    clearTimeout(settling);
-    this.#settling.delete(serverId);
-    const conn = this.#conns.get(serverId);
-    if (conn) {
-      this.#conns.delete(serverId); // its close is then not a crash
-      offline(this.#c, serverId);
-      conn.socket.destroy();
-    }
-    if (!this.#c.closing) emitLifecycle(this.#c, serverId, 'lost');
+    agentDown(this.#c, serverId);
   }
 
   #accept(socket: Socket): void {

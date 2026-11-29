@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { GameSettingsReport } from '../../hub/src/types.ts';
 import { GOOD_WITHIN_MS as GOOD } from '../src/gate.ts';
-import { RconSession } from '../src/rcon.ts';
+import { RconSession } from '../src/rcon-session.ts';
 import { ADMINS_FILE, GameSettings, SETTINGS_FILE } from '../src/settings.ts';
 import { StatusPoller } from '../src/status.ts';
 import { eventually } from './fake-hub.ts';

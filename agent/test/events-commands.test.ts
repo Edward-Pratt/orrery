@@ -11,7 +11,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { GameEvents } from '../src/events.ts';
 import { commandJson, toCommand, toGame } from '../src/events-commands.ts';
 import { HubClient } from '../src/hub.ts';
-import { RconSession } from '../src/rcon.ts';
+import { RconSession } from '../src/rcon-session.ts';
 import { readGameLine, type ToGame } from '../src/wire.ts';
 import { eventually, fakeHub } from './fake-hub.ts';
 import { PASSWORD, fakeRcon } from './fake-rcon.ts';

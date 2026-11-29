@@ -55,11 +55,15 @@ test("the real script's refusal rejects with its error output, without the promp
   assert.equal(readFileSync(join(dir, 'World', 'level.dat'), 'utf8'), 'old');
 });
 
-test("an Agent's restore waits up to 10 minutes for its reply, not the other requests' 30 s: it copies the whole save", async () => {
+test("an Agent's restore waits up to 10 minutes for its reply, not the other requests' 30 s: it copies the whole save; dropMods only when given", async () => {
   const calls: unknown[][] = [];
   const agents = { request: async (...args: unknown[]) => void calls.push(args) } as unknown as Parameters<typeof agentRestore>[0];
   const source = agentRestore(agents, 'vm', async () => []);
   assert.match(await source.run('world.zip', 'factorio.service'), /world\.zip is copied as the newest save/);
+  await source.run('world.zip', 'factorio.service', ['foo']);
   assert.equal(AGENT_RESTORE_MS, 10 * 60_000);
-  assert.deepEqual(calls, [['vm', { type: 'restore', name: 'world.zip' }, { timeoutMs: AGENT_RESTORE_MS }]]);
+  assert.deepEqual(calls, [
+    ['vm', { type: 'restore', name: 'world.zip' }, { timeoutMs: AGENT_RESTORE_MS }],
+    ['vm', { type: 'restore', name: 'world.zip', dropMods: ['foo'] }, { timeoutMs: AGENT_RESTORE_MS }],
+  ]);
 });

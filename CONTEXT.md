@@ -105,12 +105,16 @@ A copy of a server's world that the hub lists and can restore. For a Minecraft s
 _Avoid_: snapshot, save (for a Minecraft backup)
 
 **Save**:
-A Factorio save file of a factorio server, kept on its Host and never copied off it: a named save orrery makes (on request, and every 6 h if anyone played since the last), one of Factorio's autosaves, or a world file. The file Factorio last loaded is the current world.
+A Factorio save file of a factorio server, kept on its Host and never copied off it: a named save orrery makes (on request, every 6 h if anyone played since the last, before a game update, and a pre-restore save), one of Factorio's autosaves, or a world file (an uploaded save among them). The file Factorio last loaded is the current world.
 _Avoid_: savegame, map file, snapshot
 
 **Restore**:
-Putting one backup back for a stopped server. A Minecraft server's world is replaced with the backup's contents; a factorio server gets a new copy of the save, which its next start loads, so nothing is overwritten.
+Putting one backup back for a stopped server (the dashboard can stop it first and start it after). A Minecraft server's world is replaced with the backup's contents; a factorio server gets a new copy of the save, which its next start loads, so nothing is overwritten. A factorio save made with a newer Factorio is refused, and one holding mods the server lacks is restored only when the person agrees to drop them.
 _Avoid_: rollback
+
+**Pre-restore save**:
+A factorio server's newest save, copied as a named save just before a restore loads another one, so the world it replaces stays; kept in its own bucket of the 10 newest.
+_Avoid_: backup (it is a Save)
 
 **One at a time**:
 Servers that share a host's memory (`oneAtATime`, a group in their config): the hub starts one only while every other of its group is down, and refuses otherwise, naming the one that runs.
@@ -189,7 +193,7 @@ Putting one release of one part in place: the hub or dashboard onto the host, th
 _Avoid_: install, rollout, push, redeploy (deploying the running release is refused)
 
 **Rollback**:
-Returning by itself to what ran before, when a deploy's new release, an update's new version or a factorio server's new game settings fail to come up: to the release before it, to the files before it (for a game update, also to its pre-update save), or to the game settings of its last good start.
+Returning by itself to what ran before, when a deploy's new release, an update's new version, a factorio server's new game settings or a restored save fail to come up: to the release before it, to the files before it (for a game update, also to its pre-update save), to the game settings of its last good start, or (a restored save that fails to start) to the world before it, the copy moved aside.
 _Avoid_: revert, downgrade (choosing an older release is a deploy)
 
 **Production**:

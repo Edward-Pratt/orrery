@@ -208,7 +208,8 @@ on its own:
 |---|---|---|---|
 | A | Game settings from a Settings tab: name, description, max players, game password, user verification (off for family-shared players, with its warning and an alert in Discord's alerts channel), autosaves, the idle kick, pausing, Lua commands and the admins; written to `server-settings.json` and applied live where Factorio can, with a start gate that puts back the last good settings when the next start fails | hub + agent + web (additive messages `settings` and `settingsSet`, no protocol bump) | shipped: `hub-v2.18.0`, `web-v0.16.0`, `agent-v1.2.0` |
 | B | A save uploaded from the dashboard (Saves tab, Upload save…), loaded by a Restore | hub + agent + web (`saveUploadStart`, `saveChunk`, `saveUploadEnd`, `saveUploadCancel` over the Agent connection, not the design's separate fetch connection) | shipped: `hub-v2.19.0` (`hub-v2.19.1`), `web-v0.17.0`, `agent-v1.3.0` |
-| B | A new world from map settings (keeping the current world as a save), and the restore extended (stop and start, mod checks, a pre-restore save, rollback) | hub + agent + web + factorio (`orrery` 1.1.0) + a setup re-run | designed only |
+| B | The restore extended: stop and start from the dashboard, the save's version and mods checked first (drop the missing ones only when asked), a pre-restore save, and a rollback when the restored save fails to start | hub + agent + web (additive `saveInfo`, `dropMods`, `restoreResult`, no protocol bump; `RESTORE_FLOOR` `agent-v1.6.0`) | built (slate #107), not released |
+| B | A new world from map settings (keeping the current world as a save) | hub + agent + web + factorio (`orrery` 1.1.0) + a setup re-run | designed only |
 
 Not covered by the tests, so left to smoke checks on production: `/config` with players online, and the start gate
 on the real Podman unit.

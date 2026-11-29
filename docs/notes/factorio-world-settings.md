@@ -1,6 +1,7 @@
 # Factorio: game settings, new worlds and save uploads
 
-Status: stage A built on `fa/world-settings` (not yet cut; `docs/ROADMAP.md`), stage B designed only. Date: 2026-11-01. Based on `main` at `48f5a05` (production: `hub-v2.15.0`, `web-v0.13.0`,
+Status: stage A shipped; stage B's save uploads shipped (differently: see `docs/ROADMAP.md`); stage B's extended
+restore built 2026-11-29 ([where the build differs](#where-the-restore-build-differs)); new worlds designed only. Date: 2026-11-01. Based on `main` at `48f5a05` (production: `hub-v2.15.0`, `web-v0.13.0`,
 `agent-v1.1.1`). Built in two stages, each released on its own: **stage A** (game settings) is complete and buildable
 without stage B; **stage B** (new worlds and save uploads) builds on it.
 
@@ -961,6 +962,36 @@ Version skew:
    - create a death world with expansion off on the ARM VM, and time it and measure its memory;
    - restore that world, and check expansion off in game;
    - restore the pre-restore save to go back.
+
+### Where the restore build differs
+
+Built 2026-11-29 on `main` after `hub-v2.27.2` and `agent-v1.5.2` (slate #107), as its own release before new worlds:
+
+- **No hub copy of the header reader.** Uploads shipped with the Agent checking the save (`agent/src/save-check.ts`),
+  so that file grew the mod list instead of a new `save-header.ts`, and the hub reads no save: the restore's checks
+  ask the Agent (`saveInfo`), whose `SaveInfo` carries `refusal` (a newer Factorio) and `missing`. The mod list's
+  format was checked on real 2.1.24 and 2.0.77 saves: a count, then each mod's name, three optimised u16s and a CRC.
+- **An unreadable mod list doesn't refuse.** `mods` null skips the mods check (a restore that worked before must not
+  start failing on a list the reader can't parse); a newer version still refuses.
+- **The pre-restore save is of the newest save**, the world the next start would load, not "the current world" by the
+  log: that is the file a restore replaces.
+- **Exclusive through `Operations`.** The hub's job holds `restore` from its checks until the start (not through the
+  gate, which is the Agent's and may take minutes); the Agent's restore is its own `restore` operation as before.
+- **The floor is `agent-v1.6.0`** (`RESTORE_FLOOR`), not `WORLDS_FLOOR` at `agent-v1.3.0`: below it the hub asks no
+  `saveInfo`, sends no checks before a stop, and shows no gate step.
+- **What the Agent built** (its report, 2026-11-29): a save whose header can't be read at all is restored unchecked, as
+  before; the pre-restore copy is skipped when there is no other save or the newest is the one restored, and a failed
+  pre-restore copy refuses the restore; a game update's rollback and the first-boot check restore without the new
+  checks (a rollback must not be refused for mods the new release dropped); a mod name that isn't a portal name makes
+  the list unknown. A restored copy that can't be set aside ends `failed`, a third outcome, so no one is told the old
+  world is back while the unit crash-loops on the copy (`restoreFailed`). The hub's job leaves a folder's server
+  stopped after a failed restore (its script may stop half-way) and cancels a countdown that outlives its wait.
+- **Smoke on a real server** (nothing here ran against one, nor the hub against the Agent): restore a save with Stop
+  and Start while nobody is on, and see the steps, the pre-restore save listed and the gate's `ok`; restore it with a
+  player on (the 5-minute countdown), then cancel the countdown; restore a save that needs a mod the server lacks,
+  dropping it; restore a corrupt save and see it set aside, the old world back, and the alert in Discord.
+- **Steps on the stream** are `restoreStep` notices (and `restoreRolledBack` for Discord's alerts channel and the
+  App, with `restoreFailed`), not a separate live-feed type. A hub restart mid-job loses it, as designed.
 
 ---
 

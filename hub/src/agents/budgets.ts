@@ -32,7 +32,8 @@ export type Rate = { perSecond: number; burst: number; overMs: number };
  *   events), one each otherwise. A message over it is dropped and its connection stays. A type not listed has only
  *   `LINES`, and none of those makes the hub post or store per line: `started` counts once per connection, `stopping`
  *   only marks its close a stop, `cmdResult` and `reply` only answer what waits for them, and `updateDone` and
- *   `deployResult` are each taken once: the one its update (by id) or deploy (by tag) waits for, then no more.
+ *   `deployResult` are each taken once: the one its update (by id) or deploy (by tag) waits for, then no more;
+ *   `restoreResult` once per copy and outcome (`backups/restore-results.ts`).
  * - `NEW_PLAYERS`: names a game connection's heartbeat adds to its server's player list (not on it already), each a
  *   playtime session row: one over it is left out of that heartbeat, to come in a later one. Its burst is a full list,
  *   so a reconnect's first heartbeat (the list is empty while offline) passes whole.

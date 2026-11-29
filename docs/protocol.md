@@ -32,11 +32,11 @@ Lengths count characters (UTF-16 code units).
 | chat and death `message`, a milestone's `text` | 1 KiB (1024 characters) |
 | `players[]` | 200 entries |
 | `output[]` (`cmdResult`, `cmdLate`) | 500 lines of 1 KiB (cut) |
-| `detail` (`backup`, cut; `updateStep`), a `reply`'s `error`, an `events`' `reason`, a `settings`' `problem` and `rolledBack` | 2 KiB |
+| `detail` (`backup`, cut; `updateStep`; `restoreResult`), a `reply`'s `error`, an `events`' `reason`, a `settings`' `problem` and `rolledBack`, a `saveInfo` reply's `refusal` | 2 KiB |
 | `deployResult.log` | 16 KiB |
 | `reply.data` | 256 KiB as serialised JSON |
 | `lines[]` of a `log` or `journal` reply | 1000 lines of 1 KiB |
-| `saves[]`, `mods[]` | 500 entries each |
+| `saves[]`, `mods[]` (`installed`, `update`, a `saveInfo` reply's `mods` and `missing`), a `restore`'s `dropMods` | 500 entries each |
 | `dims[]` | 5 entries |
 | `quests[]` | 1 to 50 entries |
 | `sample.load[]` | 3 entries |
@@ -193,6 +193,7 @@ welcomed; the connection that one opened stays.
 | `deployResult` | `tag`, `outcome` (`ok`, `failed` or `rolled back`), `log` | once per deploy (`ok` too), when its own deploy's unit is over (after the restart, on whichever release came back), from `deploy-status.json` |
 | `settings` | `settings` (the game settings as read: see "Game settings"; null while `server-settings.json` can't be read), `admins` (string[]), `problem` (string or null: why the file can't be read), `pending` (string[]: keys saved but waiting for a restart), `extra` (string[]: keys in the file the next write drops), `rolledBack` (string or null: why the Agent last put back the settings of its last good start, until the next `settingsSet`) | on connect, after each of its own writes, and when its unit becomes active |
 | `events` | `on` (boolean), optional `reason` (why they are off) | whether it forwards its server's game events: off until Factorio's next start once Factorio's log says its Lua UDP socket failed (127.0.0.1:34198 taken), or has no `Opening socket` line within 60 s of the start, or while the Agent can't listen on its own UDP port (34199) past one retry; on once a start's log shows the socket and the Agent listens. Sent on connect (once it has decided) and on each change. The hub posts one host notice per change it hears (`eventsOff` with the `reason`, `eventsOn`): a repeat posts nothing, and a hub that restarted while they were off posts `eventsOff` once more |
+| `restoreResult` | `name` (the restored copy), `outcome` (`ok`, `rolled back` or `failed`), `detail` | once per restore from the hub, after the restored copy's first start: `ok` once RCON answered (the detail says if the log's `Loading map` named another file, or if it took over 300 s), `rolled back` when the unit failed or auto-restarted before that, after the Agent set the copy aside as `.failed-<copy>.restore` (linked, never over a file) so the next start loads the previous world (the detail is Factorio's last error line), `failed` when it couldn't set the copy aside (the next start loads it again). Sent like `updateDone`: again on each connect until its write went out; the hub takes it once |
 | `reply` | `id`, `ok` (boolean), optional `error`, optional `data` | the answer to a request |
 
 The Agent never sends a URL query string in `detail`, `error`, `log` or `reason`.
@@ -212,7 +213,8 @@ worst case of about 50 s (its `systemctl` checks, 20 s of live commands and the 
 | `journal` | `id`, `unit` | the last 200 lines of that unit's log file (the server's unit: `factorio-current.log`; the Agent's own: `agent.log`) | `{ lines }` |
 | `logs` | `id` | lists the log files it serves (`factorio-current.log`, `factorio-previous.log`, `agent.log`) | `{ files: { name, size, modified }[] }` |
 | `log` | `id`, `name` | the last 1000 lines of a listed file; any other name is an error | `{ lines }` |
-| `restore` | `id`, `name` | copies a listed save as the newest file (`restored-<time>-<name>`), only while the unit is inactive; the next start loads it. Answered within 10 min | — |
+| `restore` | `id`, `name`, optional `dropMods` (string[], at most 500) | copies a listed save as the newest file (`restored-<time>-<name>`), only while the unit is inactive; the next start loads it. From `agent-v1.6.0`: refused for a save made with a newer Factorio than the installed one, and for one holding mods the server doesn't run unless `dropMods` lists exactly those (left out counts as none; a save whose mod list can't be read isn't checked, nor one whose header can't be read at all: it is restored as before); before the copy, the newest save is copied byte for byte as `orrery-pre-restore-<time>.zip`, 2 s older than it (a named save, kept in a bucket of its own, the newest 10; none when there is no other save or the newest is the one restored; a pre-restore copy that fails refuses the restore); the copy's first start is gated (`restoreResult`). The Agent's own restores (a game update's rollback, the first-boot check) skip these. An older Agent ignores `dropMods`. Answered within 10 min | — |
+| `saveInfo` | `id`, `name` | reads a listed save's header (from `agent-v1.6.0`: the hub asks no older Agent) | `{ version, mods: { name, version }[] or null (unreadable), missing: string[] (its mods the server doesn't run), refusal: string or null (why it can't be restored whatever `dropMods`: a newer Factorio) }` |
 | `update` | `id`, `factorio` (`{ version, url, sha256 }`), `mods` (`{ name, version, sha1, url }[]`) | checks it and starts the update: `reply` means it passed the Agent's checks and started; the hashes are checked during `prepare` (a mismatch fails it); its steps follow as `updateStep` with this `id` | — |
 | `updateResume` | `id` | the update running continues after the hub's stop (the unit is inactive) | — |
 | `updateCancel` | `id` | the update running is cancelled, only before the swap | — |
@@ -449,7 +451,7 @@ at the hub, without the Agent knowing.
 | `heartbeat` | 1 a second, bursts of 5. Its names not on its server's player list yet (none are while the server is offline, so after a reconnect all are) at most 1 per 10 s, bursts of 200 (a full `players`): a name over it is left out of that heartbeat and comes with a later one |
 | `backup` | 1 per 10 s, bursts of 3 |
 | `events` | only a change takes from it (a repeat is free): 1 per 10 s, bursts of 3 |
-| any other | the line budget only (`updateDone` and `deployResult` are taken once each, the one its update or deploy waits for; the rest are ignored) |
+| any other | the line budget only (`updateDone` and `deployResult` are taken once each, the one its update or deploy waits for; `restoreResult` once per copy and outcome, the last 100 kept; the rest are ignored) |
 
 What the hub sends, it bounds itself: one `playerLists` in flight per server, its answer reused for 2 s; one
 `moderate` in flight per server, and 20 a minute.

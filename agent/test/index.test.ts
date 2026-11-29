@@ -2,7 +2,7 @@
 // RCON: both connections, the saves pushed, `started`, a `serviceAct` restart as `restart --no-block --
 // factorio.service` with `stopping` first, `agent.log` written, then `bye` on SIGTERM and exit 0; `restore`, `update`,
 // `settingsSet` and `saveUploadStart` refused ("a deploy is running (…)") while `list-units` shows a deploy unit activating, active,
-// reloading or deactivating, not once it failed; a `deploy` of its own release (`agent-v0.0.0`) refused, and one while
+// reloading or deactivating, not once it failed, while `saveInfo` (a read) is answered; a `deploy` of its own release (`agent-v0.0.0`) refused, and one while
 // a save upload is open ("a save is being uploaded"), then one as
 // `list-units` and `start --no-block -- orrery-agent-deploy@agent-v1.2.5.service`, and a `deploy-status.json` left at
 // start sent once as `deployResult` after its unit's `show`; game settings pushed on connect, a `settingsSet` written
@@ -138,6 +138,9 @@ test('restore, update, a settings save and an upload are refused while a deploy 
     const upload = { type: 'saveUploadStart', id: `up-${active}`, upload: 'd'.repeat(32), name: 'w.zip', size: 10, sha256: 'f'.repeat(64) };
     assert.deepEqual(await ask(upload), { type: 'reply', id: `up-${active}`, ok: false, error });
   }
+
+  // saveInfo is a read, no operation: answered while the deploy unit runs, by the saves' own refusal.
+  assert.deepEqual(await ask({ type: 'saveInfo', id: 'i-busy', name: 'nope.zip' }), { type: 'reply', id: 'i-busy', ok: false, error: 'nope.zip is not a listed save' });
 
   // Ended (failed): no longer the reason. The restore meets the running server, the update a Host with no release.
   await writeFile(join(dir, 'units'), 'orrery-agent-deploy@agent-v1.2.5.service loaded failed failed Deploy orrery agent agent-v1.2.5\n');

@@ -55,6 +55,10 @@ function serverText(id: string, n: Notice): Text {
       return [`${id}: user verification is on`, 'Names are checked again'];
     case 'settingsRolledBack':
       return [`${id}: game settings put back`, 'The last good settings are back after a failed start'];
+    case 'restoreRolledBack':
+      return [`${id}: restore rolled back`, 'The restored save did not start: the previous world is back'];
+    case 'restoreFailed':
+      return [`${id}: restored save failed`, 'It did not start, and it is still the save the next start loads'];
     case 'packUpdateFinished':
       return n.outcome === 'ok' ? [`${id} updated`, `${n.from} to ${n.to}`] : [`${id}: pack update ${n.outcome}`, `${n.from} to ${n.to}`];
     default:

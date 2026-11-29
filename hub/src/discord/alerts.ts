@@ -1,5 +1,5 @@
 // Where an event is posted (`channelFor`): its server's channel, or the alerts channel for the host's, services' and
-// checks' notices and a factorio server's `verificationOff`, `verificationOn` and `settingsRolledBack` (`ADMINS_ONLY`:
+// checks' notices and a factorio server's `verificationOff`, `verificationOn`, `settingsRolledBack` and `restoreRolledBack` (`ADMINS_ONLY`:
 // not in the players' channel, and not posted without an alerts channel); `postTargets` posts the target events there,
 // an Agent's `agentLost` and `agentBack` through the hold in `agents/alert-hold.ts` (`agentAlerts`: each at most once per
 // 10 minutes per Agent); the stream and the dashboard keep every event.
@@ -12,10 +12,10 @@ import type { LiveEvent, ServerHub, TargetEvent } from '../servers/servers.ts';
 
 /**
  * A server's notices for the admins alone: user verification turned off or on, and game settings put back (a
- * rollback can bring back a leaked game password). The server's channel is where its players read: saying there that
+ * rollback can bring back a leaked game password), and a restore rolled back (with Factorio's error). The server's channel is where its players read: saying there that
  * names aren't checked would tell anyone with the game password they can join under an admin's name.
  */
-const ADMINS_ONLY = new Set<string>(['verificationOff', 'verificationOn', 'settingsRolledBack']);
+const ADMINS_ONLY = new Set<string>(['verificationOff', 'verificationOn', 'settingsRolledBack', 'restoreRolledBack', 'restoreFailed']);
 
 /**
  * Where an event is posted: its server's channel, or the alerts channel for the host, services and checks and for a

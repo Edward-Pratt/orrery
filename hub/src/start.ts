@@ -29,6 +29,7 @@ import { startNodeCheck, type NodeFetch } from './agents/node-check.ts';
 import type { Fetch } from './packs/library.ts';
 import type { PacksOptions } from './packs/packs.ts';
 import type { RunRestore } from './backups/restore.ts';
+import type { JobDeps } from './backups/restore-job.ts';
 import { Services, type Run } from './services/services.ts';
 import type { Config, DiscordConfig } from './config.ts';
 import { everyDay } from './daily.ts';
@@ -71,6 +72,8 @@ export type HubDeps = {
   run?: Run;
   /** Runs the restore script; without it (or systemd) the dashboard can't restore a server folder's backups. */
   restore?: RunRestore;
+  /** Shorter restore job timings (the stop's and the countdown's waits, the poll), for tests. */
+  restoreTimes?: Partial<JobDeps['o']>;
   /** GitHub's releases; needed only with the GitHub integration (which also needs `run`). */
   github?: GitHub;
   /** Shorter deploy timings, for tests. */
@@ -155,7 +158,7 @@ export async function startHub(config: Config, deps: HubDeps): Promise<HubHandle
   const services = systemd && new Services(hub, restarts, systemd, config.servers, checkList ?? [], deps.run!, agents, updating); // checked above
   late.services = services;
   services?.start();
-  const restores = buildRestores(config, deps, { hub, services, agents, agentOf, stats, ops, late });
+  const restores = buildRestores(config, deps, { hub, services, agents, agentOf, stats, ops, restarts, late });
   const { gameUpdates, modUpdates, modsZip, moderation, gameSettings } = startGame(config, deps, { hub, db, agents, services, restarts, ops });
   const dbCopies = join(dirname(config.dbPath), 'db-backups');
   const deploys = startDeploys(config, deps, { hub, db, restarts, agents, ops, dbCopies });

@@ -1,5 +1,7 @@
 // The agent's parts, built for `index.ts` and none started (`lifecycle.ts` starts and stops them): one `RconSession`
-// for every command (`run`), apart from the status poll's; the unit's `ServiceWatch`; `Logs`; `Saves`; `Operations`,
+// for every command (`run`), apart from the status poll's; the unit's `ServiceWatch`; `Logs`; `RestoreGate` (a
+// restored copy's first start, delivered through `HubClient.deliver`); `Saves` (arming it, and reading what the server
+// runs: `installedNow` from `HubClient.latestInstalled`, `Updates.release` and `mods/mod-list.json`); `Operations`,
 // whose sources are `Updates.busy`, `GameSettings.busy`, `Saves.restoring` and `Saves.uploading` and whose deploy units
 // are `Deploys.idle`; `Updates` (with `image.json`, `HubClient.connected` and `HubClient.latestInstalled`, waiting on
 // `Operations.ready`), `Deploys` (with this release's version, `Operations.blocked`), `GameSettings` (on the config
@@ -17,6 +19,8 @@ import { Logs } from './logs.ts';
 import { Moderation } from './moderation.ts';
 import { Operations } from './operations.ts';
 import { RconSession } from './rcon-session.ts';
+import { RestoreGate } from './restore-gate.ts';
+import { installedNow } from './save-info.ts';
 import { Saves } from './saves.ts';
 import { GameSettings } from './settings.ts';
 import { ServiceWatch } from './service.ts';
@@ -32,7 +36,16 @@ export function buildParts(config: Config, version: string, image: string, hub: 
   const run = (command: string) => commands.exec(command);
   const service = new ServiceWatch(config.server.unit);
   const logs = new Logs({ data, root: config.root, unit: config.server.unit });
-  const saves = new Saves({ dir: join(data, 'saves'), log: join(data, 'factorio-current.log'), run, unit: () => service.read() });
+  const [dir, log] = [join(data, 'saves'), join(data, 'factorio-current.log')];
+  const restoreGate = new RestoreGate({ state: config.state, dir, log, deliver: (msg) => hub().deliver(msg) });
+  const saves = new Saves({
+    dir,
+    log,
+    run,
+    unit: () => service.read(),
+    installed: () => installedNow(hub().latestInstalled, () => jobs.updates.release(), data),
+    restored: (copy) => restoreGate.arm(copy),
+  });
   const jobs = buildJobs(config, version, image, { run, service, saves }, hub);
   const { settings } = jobs;
   const status = new StatusPoller({
@@ -57,7 +70,7 @@ export function buildParts(config: Config, version: string, image: string, hub: 
     run,
   });
   const host = new HostSampler(config.mounts);
-  return { commands, run, service, logs, saves, ...jobs, status, moderation, events, host };
+  return { commands, run, service, logs, restoreGate, saves, ...jobs, status, moderation, events, host };
 }
 
 type Core = { run: (command: string) => Promise<string>; service: ServiceWatch; saves: Saves };

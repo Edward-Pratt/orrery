@@ -1,9 +1,9 @@
 import { DatePipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
-import type { Backup, CommandOutput, Game, Permission, RestoreRequest, SaveKind } from '@hub/api';
+import type { Backup, CommandOutput, Game, Permission, SaveKind } from '@hub/api';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { arMore } from '@armil/icons';
 import { HlmBadge } from '@spartan-ng/helm/badge';
@@ -13,6 +13,9 @@ import { HlmSpinner } from '@spartan-ng/helm/spinner';
 import { Feedback } from '../feedback';
 import { formatBytes } from '../units';
 import { BackupProgress } from './backup-progress';
+import { RestoreCallouts } from './restore-callouts';
+import { RestoreFlow } from './restore-flow';
+import { RestoreSheet } from './restore-sheet';
 import { SaveUpload } from './save-upload';
 import ServerPage from './server';
 
@@ -46,23 +49,26 @@ const WORDS: Record<Game, typeof MINECRAFT> = {
 };
 /** A factorio save's kind as a mark, with what it means on hover. */
 const KINDS: Record<SaveKind, { label: string; title: string }> = {
-  named: { label: 'Named', title: 'Made by the Agent: every 6 hours after play, before an update, or on request' },
+  named: { label: 'Named', title: 'Made by the Agent: every 6 hours after play, before an update, on request, or before a restore (a pre-restore save of the world it replaced)' },
   auto: { label: 'Autosave', title: "Factorio's own autosave" },
   world: { label: 'World', title: "Another world file: the setup's world, an import or a restored copy" },
 };
 
 /**
  * A server's Backups section (only with a backup folder; a factorio server's saves, named "Saves" there), as
- * Discord's `/backup status` and `/backup start`, and restoring one while the linked service is stopped (after typing
- * the server's name). A factorio save is marked with its kind, and "Current world" on the file Factorio last loaded;
- * restoring one copies it as the newest save, which the next start loads. The list is the server's detail, fetched
+ * Discord's `/backup status` and `/backup start`, and restoring one (`RestoreFlow`): a Minecraft backup while the
+ * linked service is stopped (after typing the server's name), a factorio save through its sheet (`RestoreSheet`,
+ * which can stop and start the server around it), its red lines after in `RestoreCallouts`. A factorio save is marked
+ * with its kind, and "Current world" on the file Factorio last loaded; restoring one copies it as the newest save,
+ * which the next start loads. The list is the server's detail, fetched
  * again by the page on each backup notice, so a finished backup shows up; progress comes from the live feed
  * (`BackupProgress`), not the requests' reply text. Backing up and uploading need `servers.control` on the server,
  * restoring `servers.restore`; without them the list is read only.
  */
 @Component({
   selector: 'app-server-backups',
-  imports: [DatePipe, NgIcon, HlmBadge, HlmButton, HlmDropdownMenuImports, HlmSpinner, SaveUpload],
+  imports: [DatePipe, NgIcon, HlmBadge, HlmButton, HlmDropdownMenuImports, HlmSpinner, RestoreCallouts, RestoreSheet, SaveUpload],
+  providers: [RestoreFlow],
   viewProviders: [provideIcons({ arMore })],
   template: `
     @if (backups(); as b) {
@@ -91,13 +97,17 @@ const KINDS: Record<SaveKind, { label: string; title: string }> = {
             <app-save-upload />
           }
           @if (progress() === 'restore') {
-            <span class="text-sm text-muted-foreground" data-progress>Restoring {{ restoring() ?? 'a ' + words().one }}…</span>
+            <span class="text-sm text-muted-foreground" data-progress>Restoring {{ restoring()?.save ?? 'a ' + words().one }}…</span>
+            @if (restoring()?.steps) {
+              <button hlmBtn size="sm" variant="ghost" (click)="sheet()?.showJob()" data-restore-show>Show steps</button>
+            }
           } @else if (progress() === 'backup') {
             <span class="text-sm text-muted-foreground" data-progress>{{ words().progress }}</span>
           } @else if (!online()) {
             <span class="text-sm text-muted-foreground">{{ offline() }}</span>
           }
         </div>
+        <app-restore-callouts (steps)="sheet()?.showJob()" />
         @if (may('servers.restore') && preselected(); as name) {
           <div class="ar-callout ar-callout--warn mb-4 flex flex-wrap items-center gap-3 text-sm" data-preselected>
             <span class="flex-1">Restore <span class="font-mono">{{ name }}</span>, the backup from before the pack update?</span>
@@ -155,6 +165,7 @@ const KINDS: Record<SaveKind, { label: string; title: string }> = {
           </div>
         }
       </section>
+      <app-restore-sheet />
     } @else {
       <p class="text-muted-foreground">This server has no backup folder.</p>
     }
@@ -165,6 +176,8 @@ export default class Backups {
   readonly #http = inject(HttpClient);
   readonly #feedback = inject(Feedback);
   readonly #progress = inject(BackupProgress);
+  readonly #flow = inject(RestoreFlow);
+  protected readonly sheet = viewChild(RestoreSheet);
   protected readonly bytes = formatBytes;
   protected readonly kinds = KINDS;
   protected readonly words = computed(() => WORDS[this.#server.card()!.game]);
@@ -191,15 +204,19 @@ export default class Backups {
   protected readonly serverName = computed(() => this.#server.card()!.name);
   /** What is running on this server, from the live feed. */
   protected readonly progress = computed(() => this.#progress.running()[this.#server.id]);
-  /** Why a backup can't be restored now: only with the linked service stopped (it follows live state). */
+  protected readonly factorio = computed(() => this.#server.card()!.game === 'factorio');
+  /**
+   * Why a backup can't be restored now: only with the linked service stopped (it follows live state), but a factorio
+   * save's sheet stops it first for a user who may control the service.
+   */
   protected readonly restoreWhy = computed(() => {
     if (this.#server.card()!.packUpdate?.running) return `A pack update is running on ${this.serverName()}: restore once it is done.`;
     const service = this.#server.service();
     if (!service) return `${this.serverName()} has no linked service: restore it on the host with deploy/restore-backup.sh.`;
-    return service.state === 'inactive' || service.state === 'failed' ? null : `To restore a ${this.words().one}, stop ${service.unit} first.`;
+    return (this.factorio() && this.may('services.control')) || service.state === 'inactive' || service.state === 'failed' ? null : `To restore a ${this.words().one}, stop ${service.unit} first.`;
   });
-  /** The backup being restored. */
-  readonly restoring = signal<string | null>(null);
+  /** The restore started here last, while it runs. */
+  protected readonly restoring = computed(() => this.#progress.restores()[this.#server.id] ?? null);
   /** The backup the Pack tab's restore offer links to (`?restore=`), when it is listed. */
   protected readonly preselected = computed(() => {
     const name = this.#query()?.get('restore');
@@ -207,34 +224,10 @@ export default class Backups {
   });
   readonly #query = toSignal(inject(ActivatedRoute).queryParamMap);
 
-  async restore(name: string): Promise<void> {
-    const server = this.serverName();
-    const ok = await this.#feedback.confirm({
-      title: `Restore ${name}?`,
-      verb: `Restore ${name}`,
-      description:
-        this.#server.card()!.game === 'factorio'
-          ? `This copies the save as the newest one (restored-<time>-${name.replace(/^(?:restored-\d{8}T\d{6}Z-)+/, '')}), which ${server} loads when it next starts. Nothing is overwritten: every other save stays as it is. Start the server again afterwards.`
-          : `This puts the backup back as ${server}'s world. The current world isn't deleted: it's kept next to it as a pre-restore copy (World.pre-restore-<time>), to remove by hand later. Start the server again afterwards.`,
-      destructive: true,
-      typeName: server,
-    });
-    if (!ok) return;
-    const id = this.#server.id;
-    this.restoring.set(name);
-    this.#progress.begin(id, 'restore');
-    this.#http.post<CommandOutput>(`/api/servers/${encodeURIComponent(id)}/restore`, { name } satisfies RestoreRequest).subscribe({
-      next: () => {
-        this.#progress.end(id);
-        this.restoring.set(null);
-        this.#feedback.ok(`Restored ${name}. Start ${this.serverName()} again.`);
-      },
-      error: (err: HttpErrorResponse) => {
-        this.#progress.end(id);
-        this.restoring.set(null);
-        this.#feedback.failed(`Restoring ${name}`, err);
-      },
-    });
+  /** A factorio save opens its sheet; a Minecraft backup asks for the server's name. */
+  restore(name: string): void {
+    if (this.factorio()) this.sheet()?.open(name);
+    else void this.#flow.confirm(name);
   }
 
   /** Runs without asking. The finished (or failed) notice follows on the stream, which ends the progress; the page then fetches the list again. */

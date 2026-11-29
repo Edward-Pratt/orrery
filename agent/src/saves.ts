@@ -2,8 +2,8 @@
 // save on the hub's request and every 6 h after play, pruning, and a restore by copy.
 //
 // `Saves`, Factorio's `saves/` as Backups: the state and the order of its flows. The folder (`within`, the listing,
-// pruning, the sweep at `start`, a save made and waited for) is `saves-folder.ts`'s, a restore and `keep`
-// `saves-copy.ts`'s (through `CopyCtx`), an upload `saves-upload.ts`'s (through `UploadCtx`), the names, kinds, times
+// pruning, the sweep at `start`, a save made and waited for) is `saves-folder.ts`'s, a restore `saves-restore.ts`'s and
+// `keep` `saves-copy.ts`'s (both through `CopyCtx`), `info` (`saveInfo`) `save-info.ts`'s, an upload `saves-upload.ts`'s (through `UploadCtx`), the names, kinds, times
 // and constants `saves-rules.ts`'s; every name this file exported before is re-exported here. `refresh` (every 10 s,
 // and after its own changes) emits `saves` when the list changed. `save`: `/orrery-save orrery-<UTC time>.zip`
 // (`stamp`, `20261031T120000Z`), then waits until the file is written (`makeSave`), and emits `backup { ok, detail }`;
@@ -11,18 +11,23 @@
 // newest there, or the agent's start) once anyone played since; one that failed leaves that count as it was and
 // is tried again 10 minutes later (`SAVE_RETRY_MS`). `preUpdate(from)`: a game update's
 // `orrery-pre-update-<from>-<time>`, made and waited for like `save`'s but with no `backup` (the update's steps report
-// it), held until `release`. `prune` after each save and restore; `hold` keeps a name from it for a running update
+// it), held until `release`. `restore(name, request)`: with the hub's `request`, the header's checks, a pre-restore
+// save and the restore's start gate armed (`restored`). `prune` after each save and restore; `hold` keeps a name from it for a running update
 // until `release`. `restoring` (a restore copying) and `uploading` (an upload open or being stored) are its sources in
-// `Operations`, which a deploy waits for. `start` first removes every partial file an exit left (`sweepPartials`), then lists. The constants
-// (6 h, 10 minutes, 20, 3, 5 s, 5 minutes) are not settings.
+// `Operations`, which a deploy waits for. `start` first removes every partial file an exit left (`sweepPartials`), then
+// lists. The constants (6 h, 10 minutes, 20, 10, 3, 5 s, 5 minutes) are not settings.
 import { EventEmitter } from 'node:events';
-import { keepSave, restoreSave, type CopyCtx } from './saves-copy.ts';
+import type { SaveInfo } from '../../hub/src/types.ts';
+import { saveInfo } from './save-info.ts';
+import { keepSave, type CopyCtx } from './saves-copy.ts';
 import { listSaves, makeSave, pruneSaves, sweepPartials } from './saves-folder.ts';
-import { SAVE_EVERY_MS, SAVE_RETRY_MS, SAVE_WAIT_MS, STABLE_MS, mb, stamp, type BackupResult, type SavesMsg, type SavesOptions } from './saves-rules.ts';
+import { SAVE_EVERY_MS, SAVE_RETRY_MS, SAVE_WAIT_MS, STABLE_MS, isPreRestore, mb, stamp, type BackupResult, type SavesMsg, type SavesOptions } from './saves-rules.ts';
+import { restoreSave, type RestoreRequest } from './saves-restore.ts';
 import { uploadCancel, uploadChunk, uploadDropAll, uploadEnd, uploadStart, type Upload, type UploadCtx } from './saves-upload.ts';
 
 export {
   KEEP_NAMED,
+  KEEP_PRE_RESTORE,
   KEEP_WORLD,
   SAVE_EVERY_MS,
   SAVE_RETRY_MS,
@@ -34,9 +39,11 @@ export {
   stamp,
   uploadedName,
   type BackupResult,
+  type Installed,
   type SavesMsg,
   type SavesOptions,
 } from './saves-rules.ts';
+export type { RestoreRequest } from './saves-restore.ts';
 
 /**
  * The server's saves (`saves/`, which the container writes and could swap for a symlink, so every operation goes
@@ -49,13 +56,14 @@ export {
  *   changes).
  * - `save`: `/orrery-save orrery-<time>.zip`, then waits until the file is there and its size and time held for 5 s (5
  *   minutes at most), and emits `backup`; one at a time. `played` makes one every 6 h if anyone played since the last.
- * - `prune` after each named save and restore: the newest 20 named saves and 3 world files stay; never the current
+ * - `prune` after each named save and restore: the newest 10 pre-restore saves, 20 other named ones and 3 world files stay; never the current
  *   world, nor a save `hold` keeps for a running update; autosaves are Factorio's.
  * - `restore`: copies a listed save, only while the unit is stopped, from its open handle to a new
  *   `restored-<time>-<name>` (`name` without the `restored-<time>-` prefixes of earlier restores; never over a file)
  *   whose time is 2 s past every other file's, so the next start loads it; written under a name that is no save, and
  *   given its own name only once whole and the unit is still stopped. `start` removes such a partial copy that an exit
- *   during a restore (or a `keep`) left behind, before the first listing.
+ *   during a restore (or a `keep`) left behind, before the first listing. The hub's restore also checks the save's
+ *   Factorio version and mods, keeps the world it replaces as `orrery-pre-restore-<time>.zip`, and arms its gate.
  * - `keep`: a game update's held copy of a listed save, `orrery-pre-update-<from>-<time>.zip`, 2 s older than it, so
  *   a start still loads the save itself and never writes the copy.
  */
@@ -79,7 +87,8 @@ export class Saves extends EventEmitter<{ saves: [SavesMsg]; backup: [BackupResu
 
   constructor(options: SavesOptions) {
     super();
-    this.#o = { intervalMs: 10_000, pollMs: 1000, stableMs: STABLE_MS, waitMs: SAVE_WAIT_MS, now: Date.now, ...options };
+    const unknown = async () => ({ factorio: null, mods: null });
+    this.#o = { intervalMs: 10_000, pollMs: 1000, stableMs: STABLE_MS, waitMs: SAVE_WAIT_MS, now: Date.now, installed: unknown, restored: async () => {}, ...options };
     this.#startedAt = this.#o.now();
     this.#ctx = {
       o: this.#o,
@@ -133,8 +142,9 @@ export class Saves extends EventEmitter<{ saves: [SavesMsg]; backup: [BackupResu
     if (this.#failing) console.log(`[saves] listing ${this.#o.dir} works again`);
     this.#failing = false;
     if (this.#lastSave === null) {
-      // The 6 h count starts at the newest named save there (not later than now), or at the agent's start.
-      const newest = msg.saves.find((s) => s.kind === 'named');
+      // The 6 h count starts at the newest named save there (not later than now; a pre-restore one is the old world's
+      // copy, not a save made), or at the agent's start.
+      const newest = msg.saves.find((s) => s.kind === 'named' && !isPreRestore(s.name));
       this.#lastSave = newest ? Math.min(newest.mtime, this.#o.now()) : this.#startedAt;
     }
     const key = JSON.stringify(msg.saves);
@@ -203,15 +213,20 @@ export class Saves extends EventEmitter<{ saves: [SavesMsg]; backup: [BackupResu
     return `${name}.zip`;
   }
 
-  /** Keeps the newest 20 named saves and 3 world files, and every current or held one (`pruneSaves`). */
+  /** Keeps the newest 10 pre-restore saves, 20 other named ones and 3 world files, and every current or held one. */
   prune(): Promise<void> {
     return pruneSaves(this.#o.dir, () => this.list(), this.#held);
   }
 
-  /** Copies the listed save `name` to `restored-<time>-<name>`, which the next start loads (`restoreSave`). */
-  restore(name: string): Promise<void> {
+  /** Copies the listed save `name` to `restored-<time>-<name>`, which the next start loads; `request`: the hub's (`restoreSave`). */
+  restore(name: string, request?: RestoreRequest): Promise<void> {
     this.#restoring++; // before the first await: a deploy checking `restoring` right after sees it
-    return restoreSave(this.#ctx, name).finally(() => this.#restoring--);
+    return restoreSave(this.#ctx, name, request).finally(() => this.#restoring--);
+  }
+
+  /** A listed save's version and mods against what the server runs (`saveInfo`): a read, no operation. */
+  info(name: string): Promise<SaveInfo> {
+    return saveInfo(this.#ctx, name);
   }
 
   /** Whether a restore copies now: a deploy, whose restart of the agent would cut it short, waits for it. */

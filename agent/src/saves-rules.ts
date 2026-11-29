@@ -1,10 +1,13 @@
 // The names, kinds, times and limits `Saves` and its flows share (`saves.ts`, `saves-folder.ts`, `saves-copy.ts`,
-// `saves-upload.ts`), and their types. A save's `kind` by its name (`kindOf`: `orrery-<time>.zip` and
-// `orrery-pre-update-<X.Y.Z>-<time>.zip` `named`, `_autosave*` `auto`, the rest `world`); `stamp`, the UTC time save
+// `saves-upload.ts`, `saves-restore.ts`), and their types. A save's `kind` by its name (`kindOf`: `orrery-<time>.zip`,
+// `orrery-pre-update-<X.Y.Z>-<time>.zip` and `orrery-pre-restore-<time>.zip` `named`, `_autosave*` `auto`, the rest
+// `world`); `isPreRestore`, a pre-restore save, pruned in a bucket of its own; `stamp`, the UTC time save
 // names carry (`20261031T120000Z`); `loadedMap`, the path the last `Loading map <path>: <n> bytes.` engine line of
 // `factorio-current.log` names (a mod's `log()` line can't match); `uploadedName`, what an upload is stored as
 // (`uploaded-<time>-<the file's name in [A-Za-z0-9_-], 40 at most, or save>.zip`), and `UPLOAD_SPARE` (512 MiB), the
-// room kept beside one. The constants (6 h, 10 minutes, 20, 3, 5 s, 5 minutes) are not settings.
+// room kept beside one; `failedName`, what a restored copy that didn't start is renamed to (`.failed-<copy>.restore`:
+// no `.zip`, so no start loads it and the listing skips it). The constants (6 h, 10 minutes, 20, 10, 3, 5 s, 5 minutes)
+// are not settings.
 import type { AgentMsg, Save, SaveKind } from '../../hub/src/types.ts';
 import type { UnitState } from './service.ts';
 
@@ -12,8 +15,9 @@ import type { UnitState } from './service.ts';
 export const SAVE_EVERY_MS = 6 * 60 * 60 * 1000;
 /** A scheduled save that failed (RCON down, the save refused or never written) is tried again 10 minutes later. */
 export const SAVE_RETRY_MS = 10 * 60 * 1000;
-/** The named saves kept (the newest; pre-update ones count), and the world files. */
+/** The named saves kept (the newest; pre-update ones count, pre-restore ones have their own 10), and the world files. */
 export const KEEP_NAMED = 20;
+export const KEEP_PRE_RESTORE = 10;
 export const KEEP_WORLD = 3;
 /** A save is written once its file's size and time held for 5 s; it may take 5 minutes at most. */
 export const STABLE_MS = 5000;
@@ -26,19 +30,28 @@ export const NEWER_MS = 2000;
 /** Far past where Factorio logs the map it loads (its start); the rest of the log is not read. */
 export const HEAD_MAX = 1024 * 1024;
 
-/** The agent's own saves: `orrery-<time>.zip`, or before an update `orrery-pre-update-<from>-<time>.zip`. */
-const NAMED = /^orrery-(?:pre-update-\d+\.\d+\.\d+-)?\d{8}T\d{6}Z\.zip$/;
+/**
+ * The agent's own saves: `orrery-<time>.zip`, before an update `orrery-pre-update-<from>-<time>.zip`, and before a
+ * restore `orrery-pre-restore-<time>.zip` (the world it replaced).
+ */
+const NAMED = /^orrery-(?:pre-update-\d+\.\d+\.\d+-|pre-restore-)?\d{8}T\d{6}Z\.zip$/;
+const PRE_RESTORE = /^orrery-pre-restore-\d{8}T\d{6}Z\.zip$/;
 
 /**
- * A copy while it is written: a restore's `.restored-<time>-<name>.partial` (the name a listed save's), or a game
- * update's `.orrery-pre-update-<from>-<time>.zip.partial` (`keep`).
+ * A copy while it is written: a restore's `.restored-<time>-<name>.partial` (the name a listed save's), a game
+ * update's `.orrery-pre-update-<from>-<time>.zip.partial` (`keep`), a restore's
+ * `.orrery-pre-restore-<time>.zip.partial`, or an upload's.
  */
-export const PARTIAL = /^\.(?:restored-\d{8}T\d{6}Z-.+|orrery-pre-update-\d+\.\d+\.\d+-\d{8}T\d{6}Z|upload-[0-9a-f]{32})\.zip\.partial$/;
+export const PARTIAL = /^\.(?:restored-\d{8}T\d{6}Z-.+|orrery-pre-update-\d+\.\d+\.\d+-\d{8}T\d{6}Z|orrery-pre-restore-\d{8}T\d{6}Z|upload-[0-9a-f]{32})\.zip\.partial$/;
 /** The prefixes earlier restores put on a name: a restored copy's name carries only the newest one. */
 export const RESTORED = /^(?:restored-\d{8}T\d{6}Z-)+/;
 
 /** What kind of save a file is, by its name: the agent's (`named`), Factorio's autosave (`auto`), or anything else (`world`). */
 export const kindOf = (name: string): SaveKind => (NAMED.test(name) ? 'named' : name.startsWith('_autosave') ? 'auto' : 'world');
+/** A pre-restore save: `named`, but pruned in a bucket of its own (`KEEP_PRE_RESTORE`). */
+export const isPreRestore = (name: string): boolean => PRE_RESTORE.test(name);
+/** What a restored copy that didn't start is renamed to: no `.zip`, so neither a start nor the listing takes it. */
+export const failedName = (copy: string): string => `.failed-${copy}.restore`;
 
 /** A time as save names carry it, UTC: `20261031T120000Z` (`/orrery-save` takes letters, digits, `.`, `_` and `-` only). */
 export const stamp = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z').replace(/[-:]/g, '');
@@ -82,7 +95,14 @@ export type SavesOptions = {
   waitMs?: number;
   /** Wall-clock time (epoch ms): save names, the 6 h schedule, a restored copy's time. */
   now?: () => number;
+  /** What the server runs, for a requested restore's checks and `saveInfo` (`save-info.ts`); unknown by default. */
+  installed?: () => Promise<Installed>;
+  /** A requested restore's copy got its name: the restore's start gate is armed for it (`RestoreGate.arm`). */
+  restored?: (copy: string) => Promise<void>;
 };
+
+/** The installed Factorio and the mods the server runs, by name; null where unknown. */
+export type Installed = { factorio: string | null; mods: string[] | null };
 
 export const mb = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
 /** A unit no Factorio runs from: a restore copies only then. */

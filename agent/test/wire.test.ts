@@ -1,5 +1,6 @@
 // Every constant against the hub's, the line cap, `url`, `GAME_SETTINGS` and `NODE_RELEASE` included (the hello's
 // `node` sent only when the hub's parser takes it); an update's URLs taken up to 2048 characters, refused at 2049; a
+// restore's optional `dropMods`, `saveInfo` and `restoreResult` as the hub has them; a
 // `settingsSet`'s every field at and past its rule, its password left out, null or set; `printable`, also in command
 // output and log lines.
 import assert from 'node:assert/strict';
@@ -98,6 +99,22 @@ test('requests are checked against their documented fields and limits, and copie
   assert.deepEqual(readGameLine('{"type":"say","author":"a","message":"m"}'), { msg: { type: 'say', author: 'a', message: 'm', source: 'discord' } });
   assert.deepEqual(readGameLine('{"type":"save"}'), { msg: { type: 'save' } });
   assert.deepEqual(readGameLine('{"type":"stopping"}'), { msg: null, id: null, why: 'unknown type' });
+});
+
+test("a restore's dropMods is optional, at most LIMITS.mods strings; saveInfo takes a name; restoreResult is the hub's", () => {
+  const restore = { type: 'restore', id: 'r1', name: 'world.zip' };
+  assert.deepEqual(readAgentLine(JSON.stringify(restore)), { msg: restore }, 'an older hub: no dropMods');
+  assert.deepEqual(readAgentLine(JSON.stringify({ ...restore, dropMods: ['foo', 'bar'] })), { msg: { ...restore, dropMods: ['foo', 'bar'] } });
+  const most = Array.from({ length: LIMITS.mods }, (_, i) => `m${i}`);
+  assert.deepEqual(readAgentLine(JSON.stringify({ ...restore, dropMods: most })), { msg: { ...restore, dropMods: most } });
+  for (const dropMods of [[...most, 'one more'], 'foo', [1], ['x'.repeat(LIMITS.text + 1)], null]) {
+    assert.deepEqual(readAgentLine(JSON.stringify({ ...restore, dropMods })), { msg: null, id: 'r1', why: 'invalid restore' }, JSON.stringify(dropMods).slice(0, 40));
+  }
+  assert.deepEqual(readAgentLine('{"type":"saveInfo","id":"i1","name":"world.zip","path":"/x"}'), { msg: { type: 'saveInfo', id: 'i1', name: 'world.zip' } });
+  assert.deepEqual(readAgentLine('{"type":"saveInfo","id":"i1"}'), { msg: null, id: 'i1', why: 'invalid saveInfo' });
+  const result = { type: 'restoreResult', name: 'restored-x.zip', outcome: 'rolled back', detail: 'x'.repeat(LIMITS.detail) } as const;
+  assert.deepEqual(hub.parseAgentLine(encode(result)!.trimEnd()), result);
+  assert.equal(hub.parseAgentLine(encode({ ...result, detail: 'x'.repeat(LIMITS.detail + 1) })!.trimEnd()), null);
 });
 
 test("settingsSet is checked field by field against the game settings' rules; the password is optional, or null", () => {

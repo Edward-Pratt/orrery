@@ -17,7 +17,8 @@
 // `updateDone` is sent again. `updateDone` (`from`/`to`: `labels`; `backup`) kept, with `update.json`, until its write
 // on the Agent connection succeeded (`deliver`), and sent again on each connect until then. Every detail and error is
 // cut to 2 KiB and goes through `redact`; URLs in them are written without query string or fragment. `busy` while one
-// runs, is checked or is recovered after a restart (a restore and a deploy are refused then). Roots, `Http`, the
+// runs, is checked or is recovered after a restart (a restore and a deploy are refused then). `release`: the installed
+// version, by `current` (a restore's and `saveInfo`'s, when no `installed` came yet). Roots, `Http`, the
 // decompressor, the arch and every wait are injectable (`UpdatesOptions`, `update-ctx.ts`, with the context the flows
 // share). This file re-exports the public names of its modules.
 import { readFile, rm } from 'node:fs/promises';
@@ -150,6 +151,11 @@ export class Updates {
   status(s: Status): void {
     this.#known = s;
     this.#latest = s;
+  }
+
+  /** The installed Factorio's version, from `current` (`releases/X.Y.Z`); null when it doesn't point at a release. */
+  release(): Promise<string | null> {
+    return current(this.#c).then((t) => t.slice('releases/'.length), () => null);
   }
 
   /** The Agent connection is up again: the running update's latest step, and an `updateDone` not yet sent. */

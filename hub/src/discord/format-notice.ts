@@ -1,10 +1,11 @@
-// A server notice's embed title (`noticeText`; null for one that isn't posted: `packUpdateStep`, `saveUpload`,
+// A server notice's embed title (`noticeText`; null for one that isn't posted: `packUpdateStep`, `restoreStep`, `saveUpload`,
 // `settings`, and `modUpdates`, which is its own embed): a lag notice names the slowest dimension only in TPS
 // (Minecraft); a factorio server's `packUpdateStarted`/`packUpdateFinished` worded as a game update, its `from` (the
 // version the Agent reported) and the Agent's pre-update save through `inline()`; its `modUpdates` text
 // (`modUpdatesText`, for a "Portal mod updates" embed in its own channel: each update's name and versions through
 // `inline()`, the first 10, then "and N more"); its `verificationOff`/`verificationOn` (the dashboard user's name
-// only when a save made it) and `settingsRolledBack` (naming the game password and user verification as put back too);
+// only when a save made it) and `settingsRolledBack` (naming the game password and user verification as put back too),
+// `restoreRolledBack` (the restored copy's name, the Agent's, through `inline()`);
 // every other text an Agent controls in a title through `inline()` (a backup's `detail`, a `restartFailed` error,
 // `backupOverdue`'s newest Backup name).
 
@@ -52,6 +53,7 @@ export function noticeText(n: Notice, game: Game): string | null {
     case 'packUpdateStarted':
       return n.from === n.to ? `📦 Applying pack changes to ${n.to} (by ${n.by})` : `📦 Updating the pack: ${n.from} → ${n.to} (by ${n.by})`;
     case 'packUpdateStep': // progress for the dashboard
+    case 'restoreStep': // a restore's progress, for the dashboard
     case 'saveUpload': // the dashboard's upload progress
     case 'settings': // for the dashboard's Settings tab
     case 'modUpdates': // its own embed, in formatEvent
@@ -62,6 +64,10 @@ export function noticeText(n: Notice, game: Game): string | null {
       return `✅ User verification is on again on ${n.name}${n.by === null ? '' : ` (by ${n.by})`}: player names are checked.`;
     case 'settingsRolledBack':
       return `❌ ${n.name} didn't start with its new settings: the Agent put back the previous ones, its game password and user verification included.`;
+    case 'restoreRolledBack':
+      return `❌ ${n.name} didn't start with ${inline(n.save)}: the Agent put the previous world back.`;
+    case 'restoreFailed':
+      return `❌ ${n.name} didn't start with ${inline(n.save)}, and the Agent couldn't set it aside: its next start loads it again.`;
     case 'packUpdateFinished':
       switch (n.outcome) {
         case 'ok':

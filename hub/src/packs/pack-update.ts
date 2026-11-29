@@ -64,7 +64,12 @@ export function startUpdate(c: PacksCtx, serverId: string, source: unknown, by: 
     pre: null,
     hold,
   };
-  job.id = c.d.db.startPackUpdate(serverId, { from: job.from, to: job.version, changes, by: byName, started: job.started });
+  try {
+    job.id = c.d.db.startPackUpdate(serverId, { from: job.from, to: job.version, changes, by: byName, started: job.started });
+  } catch (err) {
+    hold.release();
+    throw err;
+  }
   c.jobs.set(serverId, job);
   c.d.hub.audit(by, 'pack update', serverId, changes ? `changes applied to ${job.version}: ${changes.join(', ')}` : `${job.from} → ${job.version}`);
   c.d.hub.publish(serverId, { severity: 'info', kind: 'packUpdateStarted', from: job.from, to: job.version, by: byName });

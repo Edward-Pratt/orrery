@@ -92,10 +92,10 @@ export async function deployAgent(c: DeployCtx, release: Release, agentId: strin
     stop();
     finish(c, row, outcome, log);
   };
-  hold = c.d.ops.take('agentDeploy', agent.server, (why) => new DeployRefused(409, why)); // checked above, in this step
   c.starting = true;
   try {
     row = begin(c, 'agent', agentId, from, tag, by);
+    hold = c.d.ops.take('agentDeploy', agent.server, (why) => new DeployRefused(409, why)); // checked above, in this step
     c.agentDeploys.set(agentId, tag);
     agents.on('agentUp', up);
     agents.on('deployResult', result);

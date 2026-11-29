@@ -40,6 +40,12 @@ among themselves stay one at a time inside `Deploys`, from the database's rows. 
 holds: `GameState.blocked` and the settings `blocked` are the refusal a start would get, `DeploysAnswer.packing` and
 `RestartScheduler`'s `paused` (and `OneAtATime`) the servers holding a pack or game update.
 
+What changed for a person: a hub deploy's refusal names the server the hold is on ("A pack update is running on
+GTNH: deploy the hub once it is done."), and a save upload's refusal is the hold's words with "upload once it is done"
+(it was "Not now: a game update is running."). A restore checks the lock before its unit's state, so a running unit
+during a deploy answers with the deploy. A Mod deploy's row takes its hold where it starts, after the download's
+checks, so a pack update that began in between refuses it (both ran before).
+
 The table is directed, as the checks were: nothing waits now that didn't before. These pairs wait one way only, and
 are left so (each is a change of behaviour to decide on its own):
 
@@ -68,5 +74,7 @@ that, then checks again.
 | upload | game update, settings save, deploy |
 | deploy | game update, settings save, restore, upload |
 
-An upload waited only for a game update before; it now waits for a settings save and a deploy (the hub already
-refused it then), the one change of the Agent's behaviour.
+Two changes of the Agent's behaviour: an upload waited only for a game update before, and now waits for a settings
+save and a deploy (the hub already refused it then); and a deploy request's own window, from its check to its unit's
+start, now holds off a game update, a settings save, a restore and an upload too (they would have passed while the
+units were listed, and the deploy then refused itself only for an update or a settings save that had begun).

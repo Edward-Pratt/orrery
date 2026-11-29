@@ -60,7 +60,13 @@ export function hold(c: DeployCtx, row: DeployRow): void {
 export function begin(c: DeployCtx, part: DeployPart, target: string, from: string | null, to: string, by: string): DeployRow {
   const started = Date.now();
   const held = take(c, part, target); // before the row: a refusal leaves none
-  const id = c.d.db.startDeploy({ part, target, from, to, by }, started);
+  let id: number;
+  try {
+    id = c.d.db.startDeploy({ part, target, from, to, by }, started);
+  } catch (err) {
+    held?.release();
+    throw err;
+  }
   if (held) c.holds.set(id, held);
   c.d.hub.audit(by, 'deploy', target, `${part} ${from ?? 'unknown'} → ${to}`);
   c.d.hub.publishTarget({ target: 'deploy', id: target, type: 'notice', severity: 'info', kind: 'deployStarted', part, from, to, by });

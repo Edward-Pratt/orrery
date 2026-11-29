@@ -333,7 +333,7 @@ const AGENT: Schemas<AgentHello | Hello | AgentMsg> = {
     extra: keys(LIMITS.extra),
     rolledBack: nullable(str(LIMITS.detail)),
   },
-  restoreResult: { name: str(), outcome: oneOf('ok', 'rolled back'), detail: str(LIMITS.detail) },
+  restoreResult: { name: str(), outcome: oneOf('ok', 'rolled back', 'failed'), detail: str(LIMITS.detail) },
   reply: { id: str(), ok: bool, error: optional(str(LIMITS.detail)), data: json(LIMITS.replyData) },
 };
 

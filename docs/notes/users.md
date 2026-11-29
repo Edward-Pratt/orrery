@@ -466,7 +466,7 @@ not listed is refused by the default-deny middleware; a read not listed needs on
 | `servers.chat` | `POST /servers/:id/chat` |
 | `servers.console` | `POST /servers/:id/command` |
 | `servers.control` | `POST /servers/:id/restart`, `POST /servers/:id/restart/cancel`, `POST /servers/:id/backup`, `POST /servers/:id/saves` |
-| `servers.restore` | `POST /servers/:id/restore` |
+| `servers.restore` | `POST /servers/:id/restore` (with `stop` or `start`, also `services.control` on the server, checked by the route: 2026-11-29), `GET /servers/:id/saves/:name/info` |
 | `servers.logs` | `GET /servers/:id/logs`, `GET /servers/:id/logs/:name` |
 | `servers.pack` | `POST /servers/:id/pack/compare`, `…/pack/adopt`, `…/pack/update`, `…/pack/update/cancel`, `PUT …/pack/runtime`, `POST/PUT/DELETE …/pack/extras[/:extra]`, `POST …/pack/edits/preview`, `POST/PUT/DELETE …/pack/edits[/:edit]`, `POST /servers/:id/game/catalog`, `…/game/update`, `…/game/update/cancel`, `…/game/check`, `GET …/game/mods.zip` (the mods zip: made with the owner's factorio.com account) |
 | `servers.settings` | `GET /servers/:id/settings`, `PUT /servers/:id/settings` |

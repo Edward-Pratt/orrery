@@ -5,7 +5,8 @@
 // when late), or "started, but it loaded <other>" when the log's last `Loading map` (`loadedSave`) isn't the copy.
 // `failed`: the copy is first set aside in `saves/` (through the folder opened once: linked to `failedName`,
 // `.failed-<copy>.restore`, never over a file, then its own name removed), so the restart loads the newest save left,
-// the old world; then `restoreResult` `rolled back` with Factorio's last error line (`lastError`). Each detail is
+// the old world; then `restoreResult` `rolled back` with Factorio's last error line (`lastError`), or `failed` when
+// the copy couldn't be set aside (it is still the newest save, which the next start loads). Each detail is
 // `printable` and cut to `LIMITS.detail`.
 //
 // `<state>/restore.json` (the agent's own folder: `{ copy, armedAt, results }`, written whole by `writeAtomic`, one
@@ -48,7 +49,7 @@ const MAX_RESULTS = 10;
 const copyOk = (v: unknown): v is string => typeof v === 'string' && v.endsWith('.zip') && !v.includes('/') && v.length <= 1024 && printable(v) === v;
 const resultOk = (v: unknown): v is RestoreResult => {
   const r = v as Record<string, unknown> | null;
-  return typeof r === 'object' && r !== null && typeof r.name === 'string' && r.name.length <= LIMITS.text && (r.outcome === 'ok' || r.outcome === 'rolled back') && typeof r.detail === 'string' && r.detail.length <= LIMITS.detail;
+  return typeof r === 'object' && r !== null && typeof r.name === 'string' && r.name.length <= LIMITS.text && (r.outcome === 'ok' || r.outcome === 'rolled back' || r.outcome === 'failed') && typeof r.detail === 'string' && r.detail.length <= LIMITS.detail;
 };
 
 /** `restore.json` read back, each part shape-checked; what fails is left out. */
@@ -138,14 +139,17 @@ export class RestoreGate {
     const copy = this.#take();
     if (copy === null) return;
     let aside = '';
+    let outcome: RestoreResult['outcome'] = 'rolled back';
     try {
       aside = await setAside(this.#o.dir, copy);
     } catch (err) {
+      // Not rolled back: the copy is still the newest save.
+      outcome = 'failed';
       aside = `; ${copy} could not be set aside (${(err as Error).message}): the next start loads it again`;
     }
     const line = await lastError(this.#o.log);
     console.error(`[restore] the server didn't start with ${printable(copy)} (${s.active} ${s.sub}, ${s.result})`);
-    await this.#result({ type: 'restoreResult', name: copy, outcome: 'rolled back', detail: `${line}${aside}` });
+    await this.#result({ type: 'restoreResult', name: copy, outcome, detail: `${line}${aside}` });
   }
 
   /** The watched copy, disarmed. */

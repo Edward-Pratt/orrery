@@ -3,7 +3,8 @@
 // Agent, copy and outcome, so a repeat is dropped), for the server that Agent runs: audited `restore` as `hub:restore`
 // (`<copy>: ok: <detail>` or `<copy>: rolled back: <detail>`), the `gate` step ended on the stream (`restoreStep`, done
 // or failed, also when no job from the dashboard waits: the server may have been started later by hand), and a
-// rollback announced (`restoreRolledBack`, a problem, which Discord posts to the alerts channel). The copy's name and
+// rollback announced (`restoreRolledBack`, a problem, which Discord posts to the alerts channel), or a failure the Agent
+// couldn't roll back (`failed`: `restoreFailed`, likewise). The copy's name and
 // the detail are the Agent's: display and audit text only. Hub core.
 
 import type { Agents } from '../agents/agents.ts';
@@ -25,6 +26,6 @@ export function watchRestoreResults(agents: Pick<Agents, 'on'>, hub: Pick<Server
     const ok = msg.outcome === 'ok';
     hub.audit('hub:restore', 'restore', serverId, `${msg.name}: ${msg.outcome}: ${msg.detail}`);
     hub.publish(serverId, { kind: 'restoreStep', severity: 'info', save: msg.name, step: 'gate', state: ok ? 'done' : 'failed', detail: msg.detail });
-    if (!ok) hub.publish(serverId, { kind: 'restoreRolledBack', severity: 'problem', name: server.name, save: msg.name, detail: msg.detail });
+    if (!ok) hub.publish(serverId, { kind: msg.outcome === 'failed' ? 'restoreFailed' : 'restoreRolledBack', severity: 'problem', name: server.name, save: msg.name, detail: msg.detail });
   });
 }

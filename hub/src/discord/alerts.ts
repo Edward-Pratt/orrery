@@ -15,7 +15,7 @@ import type { LiveEvent, ServerHub, TargetEvent } from '../servers/servers.ts';
  * rollback can bring back a leaked game password), and a restore rolled back (with Factorio's error). The server's channel is where its players read: saying there that
  * names aren't checked would tell anyone with the game password they can join under an admin's name.
  */
-const ADMINS_ONLY = new Set<string>(['verificationOff', 'verificationOn', 'settingsRolledBack', 'restoreRolledBack']);
+const ADMINS_ONLY = new Set<string>(['verificationOff', 'verificationOn', 'settingsRolledBack', 'restoreRolledBack', 'restoreFailed']);
 
 /**
  * Where an event is posted: its server's channel, or the alerts channel for the host, services and checks and for a

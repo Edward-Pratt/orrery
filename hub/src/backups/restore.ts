@@ -115,16 +115,22 @@ export class Restores {
   #ops: Operations;
   #restored: (serverId: string) => void;
   #o: JobDeps['o'];
+  #restarts: JobDeps['restarts'];
 
-  /** `sources`: each server that can be restored, by id; `ops`: what a restore must not race; `restored` hears of each one done. */
+  /**
+   * `sources`: each server that can be restored, by id; `ops`: what a restore must not race; `restored` hears of each
+   * one done; `restarts`, to cancel a job's countdown that outlived its wait; `o`, the job's times.
+   */
   constructor(
     hub: JobDeps['hub'],
     services: JobDeps['services'],
     sources: Map<string, RestoreSource>,
     ops: Operations,
     restored: (serverId: string) => void = () => {},
+    restarts?: JobDeps['restarts'],
     o: Partial<JobDeps['o']> = {},
   ) {
+    this.#restarts = restarts;
     this.#hub = hub;
     this.#services = services;
     this.#sources = sources;
@@ -166,17 +172,24 @@ export class Restores {
   async job(serverId: string, name: string, by: string, byName: string, opts: RestoreOptions): Promise<RestoreStep[]> {
     const server = this.#hub.get(serverId);
     if (!server) throw new RestoreRefused(404, 'No such server.');
-    const { run, hold, service, gates } = await this.#check(serverId, server.name, name, opts).catch((err: Error) => {
+    const { run, hold, service, gates, agent } = await this.#check(serverId, server.name, name, opts).catch((err: Error) => {
       this.#hub.audit(by, 'restore', serverId, `${name}: refused: ${err.message}`);
       throw err;
     });
-    const stopFirst = Boolean(opts.stop) && service.state !== 'inactive' && service.state !== 'failed';
-    const steps: RestoreStep[] = [...(stopFirst ? ['stop' as const] : []), 'restore', ...(opts.start ? (['start', ...(gates ? ['gate' as const] : [])] as const) : [])];
-    const what = [opts.stop && 'stop', opts.start && 'start', opts.dropMods?.length && `dropping ${opts.dropMods.join(', ')}`].filter(Boolean).join(', ');
-    this.#hub.audit(by, 'restore', serverId, `${name}: started${what ? ` (${what})` : ''}`);
-    const d: JobDeps = { hub: this.#hub, services: this.#services, o: this.#o };
-    void runJob(d, { serverId, serviceId: service.id, name, by, byName, steps, run, hold, restored: () => this.#restored(serverId) });
-    return steps;
+    try {
+      const stopFirst = Boolean(opts.stop) && service.state !== 'inactive' && service.state !== 'failed';
+      const steps: RestoreStep[] = [...(stopFirst ? ['stop' as const] : []), 'restore', ...(opts.start ? (['start', ...(gates ? ['gate' as const] : [])] as const) : [])];
+      const what = [opts.stop && 'stop', opts.start && 'start', opts.dropMods?.length && `dropping ${opts.dropMods.join(', ')}`].filter(Boolean).join(', ');
+      this.#hub.audit(by, 'restore', serverId, `${name}: started${what ? ` (${what})` : ''}`);
+      const d: JobDeps = { hub: this.#hub, services: this.#services, restarts: this.#restarts, o: this.#o };
+      // Only an Agent's restore is all or nothing (a copy linked once whole): after a failed one the old world is there.
+      const job = { serverId, serviceId: service.id, name, by, byName, steps, run, hold, untouchedOnFailure: agent, restored: () => this.#restored(serverId) };
+      runJob(d, job).catch((err: Error) => console.error(`[restore] ${serverId}: the job failed: ${err.message}`));
+      return steps;
+    } catch (err) {
+      hold.release(); // runJob never began: its finally won't give it back
+      throw err;
+    }
   }
 
   /** A listed save's header from the server's Agent (`SaveInfo`); `RestoreRefused` 404 for an unknown server or save, 409 when it can't be read now. */
@@ -210,7 +223,7 @@ export class Restores {
       throw new RestoreRefused(409, `${service.unit} is ${service.state ?? 'not read yet'}: stop it first.`);
     }
     const hold = this.#ops.take('restore', serverId, (why) => new RestoreRefused(409, why));
-    return { run: () => source.run(name, service.unit, dropMods), hold, service, gates };
+    return { run: () => source.run(name, service.unit, dropMods), hold, service, gates, agent: source.info !== undefined };
   }
 }
 

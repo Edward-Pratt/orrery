@@ -979,8 +979,19 @@ Built 2026-11-29 on `main` after `hub-v2.27.2` and `agent-v1.5.2` (slate #107), 
   gate, which is the Agent's and may take minutes); the Agent's restore is its own `restore` operation as before.
 - **The floor is `agent-v1.6.0`** (`RESTORE_FLOOR`), not `WORLDS_FLOOR` at `agent-v1.3.0`: below it the hub asks no
   `saveInfo`, sends no checks before a stop, and shows no gate step.
+- **What the Agent built** (its report, 2026-11-29): a save whose header can't be read at all is restored unchecked, as
+  before; the pre-restore copy is skipped when there is no other save or the newest is the one restored, and a failed
+  pre-restore copy refuses the restore; a game update's rollback and the first-boot check restore without the new
+  checks (a rollback must not be refused for mods the new release dropped); a mod name that isn't a portal name makes
+  the list unknown. A restored copy that can't be set aside ends `failed`, a third outcome, so no one is told the old
+  world is back while the unit crash-loops on the copy (`restoreFailed`). The hub's job leaves a folder's server
+  stopped after a failed restore (its script may stop half-way) and cancels a countdown that outlives its wait.
+- **Smoke on a real server** (nothing here ran against one, nor the hub against the Agent): restore a save with Stop
+  and Start while nobody is on, and see the steps, the pre-restore save listed and the gate's `ok`; restore it with a
+  player on (the 5-minute countdown), then cancel the countdown; restore a save that needs a mod the server lacks,
+  dropping it; restore a corrupt save and see it set aside, the old world back, and the alert in Discord.
 - **Steps on the stream** are `restoreStep` notices (and `restoreRolledBack` for Discord's alerts channel and the
-  App), not a separate live-feed type. A hub restart mid-job loses it, as designed.
+  App, with `restoreFailed`), not a separate live-feed type. A hub restart mid-job loses it, as designed.
 
 ---
 

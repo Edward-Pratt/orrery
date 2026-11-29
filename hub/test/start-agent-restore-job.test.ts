@@ -16,13 +16,13 @@ const saves = { type: 'saves', saves: [{ name: SAVE, size: 200, mtime: Date.now(
 const state = (active: string, since: number) => ({ type: 'serviceState', unit: 'factorio.service', active, sub: active === 'active' ? 'running' : 'dead', since, result: 'success' });
 const INFO: SaveInfo = { version: '2.1.24', mods: [{ name: 'base', version: '2.1.24' }, { name: 'foo', version: '1.0.0' }], missing: ['foo'], refusal: null };
 
-async function hub(t: Parameters<typeof agentServicesHub>[0], version = 'agent-v1.6.0') {
-  const h = await agentServicesHub(t, [], version);
+async function hub(t: Parameters<typeof agentServicesHub>[0], version = 'agent-v1.6.0', players: string[] = []) {
+  const h = await agentServicesHub(t, players, version);
   h.agent.send(saves);
   h.agent.send(state('active', 1));
   await eventually(async () => (await h.get<{ service?: { state: string } }>('/api/servers/space')).service?.state === 'active');
   const steps = () =>
-    h.live.since().flatMap(([, e]) => ('serverId' in e && e.type === 'notice' && (e.kind === 'restoreStep' || e.kind === 'restoreRolledBack') ? [unstamped(e)] : []));
+    h.live.since().flatMap(([, e]) => ('serverId' in e && e.type === 'notice' && (e.kind === 'restoreStep' || e.kind === 'restoreRolledBack' || e.kind === 'restoreFailed') ? [unstamped(e)] : []));
   const restoreAudit = async () =>
     (await h.get<AuditLog>('/api/audit')).entries.filter((e) => e.action === 'restore').map(({ ts: _, id: __, ...e }) => e).reverse();
   return { ...h, steps, restoreAudit };
@@ -93,8 +93,8 @@ test('a job stops the server, restores dropping the mods, starts it, and the Age
     step('restore', 'running', 'Restoring'),
     step('restore', 'done', `${SAVE} is copied as the newest save: the server loads it on its next start.`),
     step('start', 'running', 'Starting'),
-    step('start', 'done', 'Started'),
     step('gate', 'running', 'Waiting for the server to load it'),
+    step('start', 'done', 'Started'),
   ]);
 
   const copy = `restored-20261101T000000Z-${SAVE}`;
@@ -134,4 +134,42 @@ test("a restore that fails after the job stopped the server starts it again; an 
   assert.deepEqual((await h.restoreAudit())[1], { actor: ACTOR, action: 'restore', target: 'space', details: `${SAVE}: failed at restore: the copy failed` });
   h.agent.send(state('active', 3)); // the start it was asked for
   await eventually(async () => (await h.get<{ service?: { state: string } }>('/api/servers/space')).service?.state === 'active');
+});
+
+test('with players on, the stop counts down; a cancelled countdown fails the stop, restores nothing and gives the hold back', async (t) => {
+  const h = await hub(t, 'agent-v1.6.0', ['alice']);
+  const pending = post(h.app, h.cookie, '/api/servers/space/restore', { name: SAVE, stop: true, start: true, dropMods: ['foo'] });
+  await h.answer(INFO);
+  assert.equal((await pending).status, 202);
+  await until(() => h.steps().some((s) => (s as { detail: string }).detail === '1 player online: stopping after the countdown'));
+  assert.equal((await post(h.app, h.cookie, '/api/servers/space/restart/cancel', {})).status, 204);
+  await until(() => h.steps().some((s) => (s as { state: string }).state === 'failed'));
+  assert.deepEqual(h.steps().at(-1), {
+    serverId: 'space',
+    type: 'notice',
+    severity: 'info',
+    kind: 'restoreStep',
+    save: SAVE,
+    step: 'stop',
+    state: 'failed',
+    detail: 'The countdown was cancelled: nothing was restored.',
+  });
+  assert.deepEqual((h.agentGot as { type: string }[]).map((m) => m.type), ['saveInfo']); // no stop, no restore
+  assert.equal((await h.restoreAudit()).at(-1)?.details, `${SAVE}: cancelled with the countdown`);
+  // The hold went back: the next job passes its checks (and asks for the header again).
+  const again = post(h.app, h.cookie, '/api/servers/space/restore', { name: SAVE, stop: true, start: true, dropMods: ['foo'] });
+  await h.answer(INFO);
+  assert.equal((await again).status, 202);
+  assert.equal((await post(h.app, h.cookie, '/api/servers/space/restart/cancel', {})).status, 204);
+});
+
+test("a copy the Agent couldn't set aside is announced as failed, not rolled back", async (t) => {
+  const h = await hub(t);
+  const copy = `restored-20261101T000000Z-${SAVE}`;
+  h.agent.send({ type: 'restoreResult', name: copy, outcome: 'failed', detail: 'boom; it could not be set aside' });
+  await until(() => h.steps().length === 2);
+  assert.deepEqual(h.steps(), [
+    { serverId: 'space', type: 'notice', severity: 'info', kind: 'restoreStep', save: copy, step: 'gate', state: 'failed', detail: 'boom; it could not be set aside' },
+    { serverId: 'space', type: 'notice', severity: 'problem', kind: 'restoreFailed', name: 'Space Age', save: copy, detail: 'boom; it could not be set aside' },
+  ]);
 });

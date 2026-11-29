@@ -6,7 +6,7 @@ import ServerPage from './server';
 
 /**
  * The Saves tab's red lines after a restore: a factorio server that didn't start with the restored save (the Agent
- * put the previous world back, `restoreRolledBack`), else a restore job started here whose step failed, with Show
+ * put the previous world back, `restoreRolledBack`, or couldn't set the copy aside, `restoreFailed`), else a restore job started here whose step failed, with Show
  * steps. Each stays until Dismiss or the next restore (`BackupProgress`).
  */
 @Component({
@@ -17,7 +17,11 @@ import ServerPage from './server';
     @if (rolledBack(); as r) {
       <div class="ar-callout ar-callout--danger mb-4 flex flex-wrap items-center gap-3 text-sm" role="alert" data-restore-rolled-back>
         <div class="flex-1">
-          <p>{{ r.name }} didn't start with <span class="font-mono">{{ r.save }}</span>: the Agent put the previous world back.</p>
+          @if (r.stuck) {
+            <p>{{ r.name }} didn't start with <span class="font-mono">{{ r.save }}</span>, and the Agent couldn't set it aside: its next start loads it again.</p>
+          } @else {
+            <p>{{ r.name }} didn't start with <span class="font-mono">{{ r.save }}</span>: the Agent put the previous world back.</p>
+          }
           @if (r.detail) {
             <p class="font-mono text-xs text-muted-foreground" data-detail>{{ r.detail }}</p>
           }

@@ -1,6 +1,7 @@
 // The permission each route needs (`RULES`: the appendix of `docs/notes/users.md`, as code), checked before any route
 // (`permitRoutes`, registered by `webApi` right after the session check). Each rule registers with Hono's own router
-// (`app.on(method, path, …)`), so a request meets exactly its route's rules and no route handler checks anything: a
+// (`app.on(method, path, …)`), so a request meets exactly its route's rules and no route handler checks anything (one
+// exception: a restore with `stop` or `start` also needs `services.control`, which its route checks by its body): a
 // rule that passes marks the request permitted, one that fails answers 403 naming what is missing ("Needs
 // servers.console on gtnh"). Then the default deny: a request other than GET or HEAD that no rule passed is 403, so a
 // write added later is refused until it has a rule here. GET and HEAD (Hono routes HEAD as GET) need only the session,

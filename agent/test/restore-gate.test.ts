@@ -93,6 +93,19 @@ test('a late start says so; a start that loaded another map names it', async (t)
   assert.deepEqual(w.sent[1], { type: 'restoreResult', name: COPY, outcome: 'ok', detail: `started, but it loaded world.zip instead of ${COPY}` });
 });
 
+test("a failed start whose copy can't be set aside is failed, not rolled back: the copy stays the newest", async (t) => {
+  const w = await setup(t);
+  await w.gate.arm(COPY);
+  await writeFile(join(w.saves, `.failed-${COPY}.restore`), 'an earlier one'); // never overwritten: the link fails
+  await writeFile(w.log, `${loading(join(w.saves, COPY))}   2.000 Error Mods.cpp:10: boom\n`);
+  w.gate.service(state('activating', 'auto-restart', T0 + 3000, 'exit-code'));
+  await eventually(() => w.sent.length === 1);
+  const sent = w.sent[0] as { outcome: string; detail: string };
+  assert.equal(sent.outcome, 'failed');
+  assert.match(sent.detail, new RegExp(`^Error Mods\\.cpp:10: boom; ${COPY.replace(/[.]/g, '\\.')} could not be set aside \\(.*\\): the next start loads it again$`));
+  assert.ok((await readdir(w.saves)).includes(COPY));
+});
+
 test('a failed start: the copy set aside as .failed-<copy>.restore, rolled back with the last error line', async (t) => {
   const w = await setup(t);
   await w.gate.arm(COPY);

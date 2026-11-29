@@ -3,8 +3,12 @@ import type { RestoreStep } from '@hub/api';
 import type { Live } from '../events';
 import { ordered, type RestoreJob, withRestoreStep } from './restore-rules';
 
-/** A factorio server that didn't start with a restored save (`restoreRolledBack`): its name, the copy, and why. */
-export type RolledBack = { name: string; save: string; detail: string };
+/**
+ * A factorio server that didn't start with a restored save: its name, the copy, and why; `stuck` when the Agent couldn't
+ * set the copy aside (`restoreFailed`: the next start loads it again), else it put the previous world back
+ * (`restoreRolledBack`).
+ */
+export type RolledBack = { name: string; save: string; detail: string; stuck: boolean };
 
 /**
  * Backups and restores under way, by server id. A backup runs until its finished or failed notice arrives on the live
@@ -70,9 +74,10 @@ export class BackupProgress {
       const next = withRestoreStep(job, event);
       this.restores.update((r) => ({ ...r, [sid]: next }));
       if (next.ended) this.end(sid);
-    } else if (event.kind === 'restoreRolledBack') {
+    } else if (event.kind === 'restoreRolledBack' || event.kind === 'restoreFailed') {
       const ours = !!this.restores()[sid]?.steps && id > since;
-      if (fresh && (ours || event.at >= this.#loaded)) this.rolledBack.update((r) => ({ ...r, [sid]: { name: event.name, save: event.save, detail: event.detail } }));
+      const r: RolledBack = { name: event.name, save: event.save, detail: event.detail, stuck: event.kind === 'restoreFailed' };
+      if (fresh && (ours || event.at >= this.#loaded)) this.rolledBack.update((all) => ({ ...all, [sid]: r }));
     }
   }
 }

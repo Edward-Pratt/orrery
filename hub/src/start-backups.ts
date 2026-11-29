@@ -12,6 +12,7 @@ import { watchRestoreResults } from './backups/restore-results.ts';
 import type { Config } from './config.ts';
 import type { Operations } from './operations.ts';
 import type { Db } from './stats/db.ts';
+import type { RestartScheduler } from './servers/restarts.ts';
 import type { ServerHub } from './servers/servers.ts';
 import type { Services } from './services/services.ts';
 import { Stats } from './stats/stats.ts';
@@ -49,11 +50,12 @@ type RestoresParts = {
   agentOf: Map<string, string>;
   stats: Stats;
   ops: Operations;
+  restarts: RestartScheduler;
   late: Late;
 };
 
 /** Builds `Restores` when systemd is on and a server has a restore source; undefined otherwise. */
-export function buildRestores(config: Config, deps: HubDeps, { hub, services, agents, agentOf, stats, ops, late }: RestoresParts) {
+export function buildRestores(config: Config, deps: HubDeps, { hub, services, agents, agentOf, stats, ops, restarts, late }: RestoresParts) {
   // A restore source per server: its Agent's restore, or its folder's script.
   const restoreSources = new Map<string, RestoreSource>();
   for (const s of config.servers) {
@@ -64,6 +66,6 @@ export function buildRestores(config: Config, deps: HubDeps, { hub, services, ag
   // How each restored save's first start went, from its Agent: audited and announced, with systemd or without.
   if (agents) watchRestoreResults(agents, hub, agentOf);
   return services && restoreSources.size
-    ? new Restores(hub, services, restoreSources, ops, (id) => late.packs?.restored(id), deps.restoreTimes)
+    ? new Restores(hub, services, restoreSources, ops, (id) => late.packs?.restored(id), restarts, deps.restoreTimes)
     : undefined;
 }

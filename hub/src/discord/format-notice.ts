@@ -66,6 +66,8 @@ export function noticeText(n: Notice, game: Game): string | null {
       return `❌ ${n.name} didn't start with its new settings: the Agent put back the previous ones, its game password and user verification included.`;
     case 'restoreRolledBack':
       return `❌ ${n.name} didn't start with ${inline(n.save)}: the Agent put the previous world back.`;
+    case 'restoreFailed':
+      return `❌ ${n.name} didn't start with ${inline(n.save)}, and the Agent couldn't set it aside: its next start loads it again.`;
     case 'packUpdateFinished':
       switch (n.outcome) {
         case 'ok':

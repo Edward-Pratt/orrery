@@ -170,6 +170,22 @@ describe("restoring a factorio server's save", () => {
     expect(page.el.querySelector('[data-restore-rolled-back]')).toBeNull();
   });
 
+  it("says in red when the Agent couldn't set a failed copy aside: the next start loads it again", async () => {
+    const page = await openSheet(STOPPED);
+    page.backend.expectOne(INFO_URL).flush(INFO);
+    await page.render();
+    await confirm(page);
+    page.backend.expectOne('/api/servers/space/restore').flush({ steps: ['restore', 'start', 'gate'] });
+    await until(() => page.events.requests.length > 0);
+    const copy = `restored-20261031T120000Z-${NAME}`;
+    page.events.push(1, { serverId: 'space', type: 'notice', severity: 'info', kind: 'restoreStep', save: copy, step: 'gate', state: 'failed', detail: 'boom' });
+    page.events.push(2, { serverId: 'space', type: 'notice', severity: 'problem', kind: 'restoreFailed', name: 'Space Age', save: copy, detail: 'boom' });
+    await until(() => !!page.el.querySelector('[data-restore-rolled-back]'), page.render);
+    expect(page.text(page.el.querySelector('[data-restore-rolled-back] p'))).toBe(
+      `Space Age didn't start with ${copy}, and the Agent couldn't set it aside: its next start loads it again.`,
+    );
+  });
+
   it('says which step failed, and Show steps opens the sheet on them again', async () => {
     const page = await openSheet(STOPPED);
     page.backend.expectOne(INFO_URL).flush(INFO);

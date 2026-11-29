@@ -158,7 +158,7 @@ export async function startHub(config: Config, deps: HubDeps): Promise<HubHandle
   const services = systemd && new Services(hub, restarts, systemd, config.servers, checkList ?? [], deps.run!, agents, updating); // checked above
   late.services = services;
   services?.start();
-  const restores = buildRestores(config, deps, { hub, services, agents, agentOf, stats, ops, late });
+  const restores = buildRestores(config, deps, { hub, services, agents, agentOf, stats, ops, restarts, late });
   const { gameUpdates, modUpdates, modsZip, moderation, gameSettings } = startGame(config, deps, { hub, db, agents, services, restarts, ops });
   const dbCopies = join(dirname(config.dbPath), 'db-backups');
   const deploys = startDeploys(config, deps, { hub, db, restarts, agents, ops, dbCopies });

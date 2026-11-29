@@ -229,7 +229,8 @@ production: a kick and a ban of a player who is online (what they see, and that 
 Discord notice.
 
 Before New world, its near-cap files were split (slate #404) and every operation waits for a save upload (#400), in
-`hub-v2.27.1`; one per-server operation lock (#402) comes first. Then, in order: New world (stage B above), then off-site save copies (`docs/notes/factorio-save-copies.md`, to
+`hub-v2.27.1`, and one operation lock per part (#402, `docs/notes/operation-lock.md`) in `hub-v2.27.2` and `agent-v1.5.2`.
+Then, in order: New world (stage B above), then off-site save copies (`docs/notes/factorio-save-copies.md`, to
 redesign against the transfer save uploads use).
 
 ## Off-host copies — released (`hub-v2.26.0`), not installed

@@ -24,8 +24,11 @@ export function failedPrep(history: PackUpdateRow[]): { to: string; why: string 
   return last?.outcome === 'failed in staging' ? { to: last.to, why: last.log.split('\n').filter((l) => !/^\w+: (done|failed)/.test(l)).at(-1) ?? '' } : null;
 }
 
+/** A step as the card shows it: a pack's or game update's (`PackStepState`), or a restore's. */
+type StepState = { step: string; state: PackStepState['state']; detail: string };
+
 /**
- * The update running now, a pack's or a game's: every step in order with its live detail, and Cancel while the hub
+ * The update running now, a pack's or a game's (or a restore job's steps): every step in order with its live detail, and Cancel while the hub
  * says it can be (`cancellable`, whichever step that is).
  */
 @Component({
@@ -76,8 +79,9 @@ export function failedPrep(history: PackUpdateRow[]): { to: string; why: string 
 })
 export class UpdateSteps {
   readonly title = input.required<string>();
-  readonly update = input.required<{ by: string; started: number; steps: PackStepState[]; cancellable: boolean }>();
-  readonly labels = input(PACK_STEPS);
+  readonly update = input.required<{ by: string; started: number; steps: StepState[]; cancellable: boolean }>();
+  /** What each step is called: a pack's or game update's (`PACK_STEPS`), or a restore's. */
+  readonly labels = input<Record<string, string>>(PACK_STEPS);
   /** A request of the page is in flight: Cancel waits. */
   readonly busy = input(false);
   readonly cancel = output();

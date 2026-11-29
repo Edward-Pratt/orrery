@@ -115,7 +115,7 @@ export default class ServerPage {
         progress.seen(live);
         if (ofServer(this.id)(live)) {
           const e = live.event;
-          if (changesCard(e) || (e.type === 'notice' && e.kind.startsWith('backup'))) this.refresh();
+          if (changesCard(e) || (e.type === 'notice' && (e.kind.startsWith('backup') || e.kind.startsWith('restore')))) this.refresh();
         } else if (ofTarget('service')(live)) {
           const e = live.event;
           if (e.type === 'state' && e.id === this.service()?.id) this.service.update((s) => s && { ...s, state: e.state, sub: e.sub });

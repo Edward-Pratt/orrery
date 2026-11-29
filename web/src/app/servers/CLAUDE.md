@@ -39,17 +39,36 @@ and a Promote… input checked by the name rule; each action a `POST`, its answe
 then the lookup as a card, top players per period as tables (side by side, or a Day / Week / All toggle-group on a
 phone); `player.ts`: `PlayerCard`, and `PlayerCards`/`appPlayer` that open any player name's card in a dialog;
 `backups.ts` (only with a backup folder; a factorio server's saves, in save words: Saves, Save now, Saving…, each
-marked Named, Autosave or World by its `kind`, and "Current world" on `current`; restoring one copies it as the newest
-save, which the next start loads; the dialog names that copy as the Agent does, `restored-<time>-<name>` with the
-prefixes of earlier restores dropped): four stat tiles (Free amber under the minimum), Start backup (no dialog),
+marked Named, Autosave or World by its `kind` (Named's title says pre-restore saves are among them), and "Current
+world" on `current`; restoring one copies it as the newest save, which the next start loads, after keeping the
+current world as a pre-restore save): four stat tiles (Free amber under the minimum), Start backup (no dialog),
 Upload save… on a factorio server whose hub takes them (`features.upload`; `save-upload.ts`'s `SaveUpload`: a `.zip`
 of at most 1 GiB through `Uploader`, then `POST …/saves`, the rest from the stream's `saveUpload` notes as one status
 line (a finished one the stream replays from before the tab opened is not shown), the list fetched again when stored;
-loading it is a Restore; an older hub's 404 names the release it needs), the list with a ⋯ Restore per row (typed-name
-confirm, disabled with a reason unless the linked service is stopped, or while a pack update runs), and
-`?restore=<name>` preselects one (the Pack tab's offer after a rollback); `backup-progress.ts`: `BackupProgress`, what
-is backing up or restoring (ends on the live feed's finished/failed notice or the restore's answer; only ones started
-from this browser), shown in the tab and the attention strip, no reply text; `logs.ts` (only with the detail's
+loading it is a Restore; an older hub's 404 names the release it needs), the list with a ⋯ Restore per row (disabled
+with a reason without a linked service, while a pack update runs, or, for a Minecraft backup or a user without
+`services.control`, unless the linked service is stopped), and `?restore=<name>` preselects one (the Pack tab's offer
+after a rollback); the requests in `restore-flow.ts`'s `RestoreFlow` (provided by the tab): a Minecraft backup keeps
+its typed-name confirm and the restore answered at once; a factorio save opens `restore-sheet.ts`'s `RestoreSheet`
+(what a restore does: the copy named as the Agent names it, `restored-<time>-<name>` with the prefixes of earlier
+restores dropped, the pre-restore save `orrery-pre-restore-<time>.zip` kept with the 10 newest of those, and a
+restored save that fails to start moved aside so the previous world loads; `restore-info.ts`'s `RestoreInfo` from `GET
+…/saves/:name/info`: the Factorio version and mod count (the game's own left out), the Agent's `refusal` in red with
+Restore disabled, `missing` mods amber with "Restore anyway, dropping …", which must be ticked and sends exactly them
+as `dropMods`, a muted line when the mod list couldn't be read, and an error's text muted (an older or absent Agent:
+the restore still goes, nothing dropped); with `services.control`, "Stop the server first" (while the service isn't
+stopped, ticked; the 5-minute countdown said while players are on; unticked, Restore waits) and "Start it after"
+(ticked); then the typed-name confirm, saying what will happen (the sheet closes for it; cancelled: back as it was);
+neither stop nor start posts the restore as before, else a job: the 202's steps in the sheet with `UpdateSteps`
+(`RESTORE_STEPS`), from `restoreStep` notices matched by server, not by save (the gate's names the copy), the sheet
+closable, Show steps in the tab reopens it; a "Done" line; a refused job back to its form with a toast); the pure
+rules in `restore-rules.ts`; after a job, `restore-callouts.ts`'s `RestoreCallouts`: red, "<server> didn't start with
+<copy>: the Agent put the previous world back." with the detail on `restoreRolledBack`, else the failed step with Show
+steps, each with Dismiss; the page fetches the list again on restore notices; `backup-progress.ts`: `BackupProgress`,
+what is backing up or restoring (ends on the live feed's finished/failed notice, the restore's answer, or a job's last
+step done or any failed; only ones started from this browser; it keeps the job's steps and the last rollback, shown
+when it follows a job started here or arrived after the page loaded, so a replayed old one doesn't come back), shown
+in the tab ("Restoring <name>…") and the attention strip, no reply text; `logs.ts` (only with the detail's
 `logs`): the folder's log files and crash reports newest first (size, time), the chosen one's last 1000 lines
 (`latest.log` first, else the newest; `StickBottom`), Refresh fetching the list and the file again, a slower answer
 for another file dropped, and with a linked service its journal from `GET /api/services/:id/logs` with its own
@@ -132,14 +151,15 @@ on, else now), a stopped server, a file that can't be read (setup's defaults sho
 too old, one not connected or one that hasn't reported leaves the fields read-only, and with no report at all (too old,
 or none yet: `settings` and `problem` both null) only the hub's reason shows, no cards and no footer, never setup's
 defaults as the server's; fetched again on its `settings` notice, card events, deploys, service states and
-`agentLost`/`agentBack`; `update-steps.ts`: `UpdateSteps` (the step card; Cancel while `cancellable`, whatever the step)
-and `UpdateHistory`, shared by both; `/servers/<id>/chat` links deep), which `inject(ServerPage)` for the detail. A new
-section is a child route plus a `SECTIONS` row (whose `has` reads the detail and `ServerPage.may`, a permission on this
-server).
+`agentLost`/`agentBack`; `update-steps.ts`: `UpdateSteps` (the step card, its labels a pack's, a game update's or a
+restore's; Cancel while `cancellable`, whatever the step) and `UpdateHistory`, shared by both; `/servers/<id>/chat`
+links deep), which `inject(ServerPage)` for the detail. A new section is a child route plus a `SECTIONS` row (whose
+`has` reads the detail and `ServerPage.may`, a permission on this server).
 
 What a user may do decides what shows (`Session.can`, on the server; the hub refuses the rest either way): Console
 `servers.console`; Logs `servers.logs` (the linked service's journal in it `services.logs`); Pack and Game
 `servers.pack`; Settings `servers.settings`; the chat box `servers.chat`; Restart, Cancel, the backups' Start and
-Upload save `servers.control`; Restore `servers.restore`; moderation `servers.moderation`; a linked service's Start and
-Stop `services.control`; "Audit log for this server" `audit`; New server, the Pending servers and Discard `library`.
+Upload save `servers.control`; Restore `servers.restore` (its Stop first and Start after also `services.control`);
+moderation `servers.moderation`; a linked service's Start and Stop `services.control`; "Audit log for this server"
+`audit`; New server, the Pending servers and Discard `library`.
 Without them the page reads only: a viewer's is the overview, chat without the box, Players, History and Backups.

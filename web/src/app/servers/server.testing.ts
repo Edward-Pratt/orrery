@@ -1,7 +1,8 @@
 // What the server page's specs stand on (`server.spec.ts`, `server-chat.spec.ts`, `server-history.spec.ts`,
-// `server-console.spec.ts`, `server-players.spec.ts`, `server-backups.spec.ts`, `server-saves.spec.ts`): a Minecraft
-// server's card, one without the mod and a factorio one, `detail()`, `setup()`, the page opened through the routes at a
-// URL with the helpers its tests read and drive it through, and `debounce()`, the page's refetch waited out.
+// `server-console.spec.ts`, `server-players.spec.ts`, `server-backups.spec.ts`, `server-saves.spec.ts`,
+// `restore-sheet.spec.ts`): a Minecraft server's card, one without the mod and a factorio one, `detail()`, `setup()`,
+// the page opened through the routes at a URL (as `me`, the owner by default) with the helpers its tests read and
+// drive it through, and `debounce()`, the page's refetch waited out.
 
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -9,10 +10,10 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { By } from '@angular/platform-browser';
-import type { ServerCard, ServerDetail, ServiceStatus } from '@hub/api';
+import type { Me, ServerCard, ServerDetail, ServiceStatus } from '@hub/api';
 import { TimeSeries } from '../chart';
 import { FETCH, RETRY_MS } from '../events';
-import { fakeEvents, loggedIn, settle } from '../testing';
+import { fakeEvents, loggedIn, OWNER, settle } from '../testing';
 import routes from './routes';
 
 export const CARD: ServerCard = {
@@ -40,10 +41,10 @@ export const detail = (card: ServerCard, more: Partial<ServerDetail> = {}) =>
   ({ card, service: null, top: { day: [], week: [], all: [] }, backups: { configured: false }, pack: false, ...more }) as ServerDetail;
 
 /** Opens `url` (e.g. `/gtnh/chat`) straight away, as a reload would, and answers the server's detail. */
-export async function setup(url: string, card = CARD, service: ServiceStatus | null = null, more: Partial<ServerDetail> = {}) {
+export async function setup(url: string, card = CARD, service: ServiceStatus | null = null, more: Partial<ServerDetail> = {}, me: Me = OWNER) {
   const events = fakeEvents();
   TestBed.configureTestingModule({
-    providers: [loggedIn(),
+    providers: [loggedIn(me),
       provideRouter(routes),
       provideHttpClient(),
       provideHttpClientTesting(),

@@ -7,7 +7,8 @@
 import { join } from 'node:path';
 import type { Config } from './config.ts';
 import { procReaders, type HostReaders } from './host.ts';
-import { RconRefused, RconSession } from './rcon.ts';
+import { RconRefused } from './rcon.ts';
+import { RconSession } from './rcon-session.ts';
 import { Saves } from './saves.ts';
 import { ServiceWatch, systemctl, type Systemctl } from './service.ts';
 

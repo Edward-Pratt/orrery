@@ -1,8 +1,8 @@
 // What `ServerHub`'s flows outside the class share with it (`ServerCtx`): its options, its maps and sets (by
 // reference), whether the Mod port is open and whether the hub is closing (scalars, so they live here and the class
-// reads and writes them here), the raw `event` emit and the audit; the config and option types callers import from
-// `servers.ts`; a game connection's own state (`Conn`, its pending commands) and late output's handlers; and `send`,
-// one line of JSON to a game connection. Hub core.
+// reads and writes them here), the raw `event` emit and the audit; `newCtx`, which makes them; the config and option
+// types callers import from `servers.ts`; a game connection's own state (`Conn`, its pending commands) and late
+// output's handlers; and `send`, one line of JSON to a game connection. Hub core.
 
 import type { Socket } from 'node:net';
 import type { HubMsg } from '../protocol.ts';
@@ -44,7 +44,7 @@ export type Conn = {
 
 /** What the flows need of `ServerHub`: see the header. */
 export type ServerCtx = {
-  // The class's own, by reference: see `ServerHub`.
+  // The state, by reference: see `ServerHub`.
   configs: Map<string, ServerConfig>;
   states: Map<string, ServerState>;
   conns: Map<string, Conn>;
@@ -69,4 +69,38 @@ export type ServerCtx = {
 
 export function send(socket: Socket, msg: HubMsg): void {
   socket.write(JSON.stringify(msg) + '\n');
+}
+
+/**
+ * A `ServerCtx` over fresh state for `servers`: each one's config and its offline state, the options' timings with
+ * their defaults, `emit` and `audit` as the class gives them. Rejects (throws) a token under 16 characters.
+ */
+export function newCtx(servers: ServerConfig[], opts: HubOptions, emit: ServerCtx['emit'], audit: ServerCtx['audit']): ServerCtx {
+  const configs = new Map<string, ServerConfig>();
+  const states = new Map<string, ServerState>();
+  for (const s of servers) {
+    if (s.token !== undefined && s.token.length < 16) throw new Error(`server "${s.id}": token must be at least 16 characters`);
+    configs.set(s.id, s);
+    states.set(s.id, { id: s.id, name: s.name, game: s.game, online: false, hung: false, paused: false, tps: null, players: [], dims: [] });
+  }
+  return {
+    configs,
+    states,
+    conns: new Map(),
+    modVersions: new Map(),
+    downs: new Map(),
+    agentsUp: new Set(),
+    settling: new Map(),
+    lifecycle: new Map(),
+    late: new Map(),
+    listening: false,
+    closing: false,
+    hungMs: opts.hungMs ?? 30_000,
+    cmdTimeoutMs: opts.cmdTimeoutMs ?? 10_000,
+    lateMs: opts.lateMs ?? 15 * 60_000, // Discord allows interaction follow-ups for 15 minutes
+    helloTimeoutMs: opts.helloTimeoutMs ?? 5_000,
+    settleMs: opts.settleMs ?? 5_000,
+    emit,
+    audit,
+  };
 }

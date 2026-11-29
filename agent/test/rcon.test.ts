@@ -4,7 +4,8 @@
 import assert from 'node:assert/strict';
 import { createServer, type AddressInfo } from 'node:net';
 import { test } from 'node:test';
-import { AUTH, AUTH_RESPONSE, EXEC, MAX_PACKET, RESPONSE, Rcon, RconNoAnswer, RconNotSent, RconSession, RconTimeout, decode, encode } from '../src/rcon.ts';
+import { AUTH, AUTH_RESPONSE, EXEC, MAX_PACKET, RESPONSE, Rcon, RconNoAnswer, RconNotSent, RconTimeout, decode, encode } from '../src/rcon.ts';
+import { RconSession } from '../src/rcon-session.ts';
 import { PASSWORD, fakeRcon, type Reply } from './fake-rcon.ts';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

@@ -5,7 +5,8 @@
 // `AgentReplyData`, `Save`, `FactorioMod`/`FactorioDownload`/`FactorioModDownload`, and a factorio server's game
 // settings: `AllowCommands`, `GameSettingsFields`, `GameSettingsValues` (with `game_password_set`, never the
 // password), `GameSettingsReport`); `Lifecycle` with the silent `lost`; the `paused` event (`Paused`); a factorio
-// server's `settings`, `verificationOff`, `verificationOn` and `settingsRolledBack` notices; `agentLost`/`agentBack`
+// server's `settings`, `verificationOff`, `verificationOn`, `settingsRolledBack`, `restoreStep` and `restoreRolledBack`
+// notices (`AgentMsg`'s `restoreResult`, `AgentRequest`'s `saveInfo`, `SaveInfo`); `agentLost`/`agentBack`
 // and `eventsOff`/`eventsOn` host notices (`AgentMsg`'s `events`), the `nodeUpdate` one (`AgentHello`'s `node`);
 // `DeployPart` with `agent`. Pure types that import nothing, so the dashboard and the Agent (`agent/`, with `import
 // type`) can use them; the modules that own them (`protocol`, `servers`, `stats`, `summary`, `backups`) re-export
@@ -85,13 +86,17 @@ export type AgentMsg =
   | { type: 'deployResult'; tag: string; outcome: Exclude<DeployOutcome, 'running'>; log: string }
   | { type: 'events'; on: boolean; reason?: string }
   | ({ type: 'settings' } & GameSettingsReport)
+  /** How a restored save's first start went (`name`: the restored copy), once per restore; taken once. */
+  | { type: 'restoreResult'; name: string; outcome: RestoreOutcome; detail: string }
   | { type: 'reply'; id: string; ok: boolean; error?: string; data?: unknown };
 
 /**
  * The hub's requests to an Agent, each answered by a `reply` with its `id` (30 s unless noted). `serviceAct` runs
  * `systemctl <action> --no-block` on its own unit; `journal` is the last 200 lines of a unit's log file (`unit`: the
  * server's unit or the Agent's own); `logs` lists the log files it serves and `log` is the last 1000 lines of one;
- * `restore` copies a listed save as the newest while the unit is stopped (10 min); `update` starts a game update (the reply
+ * `restore` copies a listed save as the newest while the unit is stopped (10 min), refusing one made with a newer
+ * Factorio or holding mods the server lacks but those `dropMods` lists, after copying the current world as a
+ * pre-restore save; `saveInfo` reads a listed save's header (its Factorio version and mods); `update` starts a game update (the reply
  * means accepted; its id is the update's), `updateResume` continues the running one after the hub's stop and
  * `updateCancel` cancels it before the swap; `deploy` starts the Agent's own deploy of a release (the reply means
  * started); `settingsSet` writes its server's game settings and applies what it can live (`game_password` left out
@@ -102,7 +107,8 @@ export type AgentRequest =
   | { type: 'journal'; id: string; unit: string }
   | { type: 'logs'; id: string }
   | { type: 'log'; id: string; name: string }
-  | { type: 'restore'; id: string; name: string }
+  | { type: 'restore'; id: string; name: string; dropMods?: string[] }
+  | { type: 'saveInfo'; id: string; name: string }
   | { type: 'update'; id: string; factorio: FactorioDownload; mods: FactorioModDownload[] }
   | { type: 'updateResume'; id: string }
   | { type: 'updateCancel'; id: string }
@@ -135,6 +141,7 @@ export type AgentReplyData = {
   settingsSet: { applied: string[]; pending: string[] };
   /** The stored save's name in `saves/`. */
   saveUploadEnd: { name: string };
+  saveInfo: SaveInfo;
   playerLists: PlayerLists;
   moderate: { outcome: ModerateOutcome; lists: PlayerLists };
 };
@@ -192,6 +199,17 @@ export type GameSettingsReport = {
   rolledBack: string | null;
 };
 
+/**
+ * A save's header as its Agent read it: the Factorio `version` that wrote it, its `mods` (null: the list couldn't be
+ * read), the ones among them its server doesn't run (`missing`: a restore drops their content for good), and
+ * `refusal`, why the Agent would refuse to restore it whatever `dropMods` says (made with a newer Factorio), else null.
+ */
+export type SaveInfo = { version: string; mods: FactorioMod[] | null; missing: string[]; refusal: string | null };
+/** How a restored save's first start went: `ok`, or `rolled back` (it failed, and the Agent put the previous world back). */
+export type RestoreOutcome = 'ok' | 'rolled back';
+/** A restore's steps from the dashboard, in order: the hub's stop, the restore, the hub's start, and the Agent's gate. */
+export type RestoreStep = 'stop' | 'restore' | 'start' | 'gate';
+
 /** A Factorio mod from the mod portal (or one that comes with the game, like `base`), at one version. */
 export type FactorioMod = { name: string; version: string };
 /** A Factorio release for a game update: its version, the headless download and that file's sha256. */
@@ -201,7 +219,8 @@ export type FactorioModDownload = FactorioMod & { sha1: string; url: string };
 
 /**
  * What kind of save a Factorio server's file is: `named`, one the Agent made (`orrery-<time>.zip`, pre-update ones
- * too); `auto`, Factorio's own `_autosave*.zip`; `world`, anything else (the setup's world, a restored copy).
+ * too, and pre-restore ones: the world a restore replaced); `auto`, Factorio's own `_autosave*.zip`; `world`, anything
+ * else (the setup's world, a restored copy, an uploaded save).
  */
 export type SaveKind = 'named' | 'auto' | 'world';
 /** A save as an Agent lists it: `mtime` in epoch ms; `current` marks the file Factorio last loaded (it saves into it on every stop). */
@@ -289,6 +308,13 @@ export type Notice = { severity: Severity } & (
   | { kind: 'verificationOn'; name: string; by: string | null }
   /** A factorio server's start failed after its game settings changed: its Agent put back those of its last good start. */
   | { kind: 'settingsRolledBack'; name: string }
+  /**
+   * A restore's step (stream only): `save`, the backup or save being restored; the gate's from the Agent's
+   * `restoreResult`, also when no job from the dashboard waits for it.
+   */
+  | { kind: 'restoreStep'; save: string; step: RestoreStep; state: 'running' | 'done' | 'failed'; detail: string }
+  /** A factorio server didn't start with a restored save (`save`, the copy): its Agent put the previous world back. */
+  | { kind: 'restoreRolledBack'; name: string; save: string; detail: string }
   /**
    * A save uploaded from the dashboard on its way to a factorio server's Agent (stream only): `sending` with the bytes
    * `sent` of `size`, `storing` while the Agent checks it, then `done` with the stored `name`, or `failed` with `error`.

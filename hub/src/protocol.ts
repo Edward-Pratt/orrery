@@ -333,6 +333,7 @@ const AGENT: Schemas<AgentHello | Hello | AgentMsg> = {
     extra: keys(LIMITS.extra),
     rolledBack: nullable(str(LIMITS.detail)),
   },
+  restoreResult: { name: str(), outcome: oneOf('ok', 'rolled back'), detail: str(LIMITS.detail) },
   reply: { id: str(), ok: bool, error: optional(str(LIMITS.detail)), data: json(LIMITS.replyData) },
 };
 
@@ -352,6 +353,12 @@ const REPLY_DATA: { [K in keyof AgentReplyData]: Check } = {
   logs: object({ files: list(object({ name: str(), size: num, modified: num }), LIMITS.logFiles) }),
   settingsSet: object({ applied: keys(LIMITS.pending), pending: keys(LIMITS.pending) }),
   saveUploadEnd: object({ name: str() }),
+  saveInfo: object({
+    version: str(),
+    mods: nullable(list(object({ name: str(), version: str() }), LIMITS.mods)),
+    missing: list(str(), LIMITS.mods),
+    refusal: nullable(str(LIMITS.detail)),
+  }),
   playerLists,
   moderate: object({ outcome: oneOf('done', 'already', 'notOnline', 'unconfirmed'), lists: playerLists }),
 };

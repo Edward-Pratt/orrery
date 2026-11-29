@@ -4,6 +4,8 @@
 
 import type {
   AuditRow,
+  RestoreStep,
+  SaveInfo,
   BackupsAnswer,
   HistoryAnswer,
   FeedEvent,
@@ -39,6 +41,13 @@ export type Features = {
 export type SaveUploadRequest = { upload: string };
 /** Its 202 answer: the file's name; the rest arrives as `saveUpload` notices on the stream. */
 export type SaveUploadAnswer = { file: string };
+
+/**
+ * `GET /api/servers/:id/saves/:name/info` (a factorio server's, `servers.restore`): the listed save's header as its
+ * Agent reads it (`SaveInfo`), for the restore's confirm. 404 for an unknown server or save, 409 while its Agent isn't
+ * connected or runs a release before the one that reads headers (the text names it), 502 with the Agent's refusal.
+ */
+export type SaveInfoAnswer = SaveInfo;
 
 /** A countdown restart (or, with `stop`, a countdown stop of its service) in progress: when it fires and who scheduled it. */
 export type PendingRestart = { at: number; by: string; stop: boolean };
@@ -155,11 +164,18 @@ export type RestartRequest = { minutes: number };
  * `POST /api/servers/:id/restore` (only with systemd): puts the named backup (one of the server's listed ones) back over
  * its world with `deploy/restore-backup.sh`, keeping the current world as a pre-restore copy; answered with the
  * script's output (`CommandOutput`: its next steps). A factorio server's Agent instead copies the named save as the
- * newest, which its next start loads (nothing is overwritten). Only while the server's linked service is stopped
- * (inactive or failed), else 409, as without a linked service or with a restore already running; 404 for an unknown
- * server or backup; 502 with the script's error output (or the Agent's error) if it fails. Every attempt is audited.
+ * newest, which its next start loads (nothing is overwritten), after copying the current world as a pre-restore save;
+ * it refuses a save made with a newer Factorio, or holding mods the server lacks unless `dropMods` lists exactly those
+ * (`SaveInfo.missing`). Without `stop` and `start`: only while the server's linked service is stopped (inactive or
+ * failed), else 409, as without a linked service or with a restore already running; 404 for an unknown server or
+ * backup; 502 with the script's error output (or the Agent's error) if it fails. With `stop` (stop it first, with the
+ * usual countdown while players are on) or `start` (start it after): a job, answered 202 (`RestoreStarted`) once its
+ * checks pass (a factorio save's header among them, before anything stops), its steps then `restoreStep` notices.
+ * Every attempt is audited.
  */
-export type RestoreRequest = { name: string };
+export type RestoreRequest = { name: string; stop?: boolean; start?: boolean; dropMods?: string[] };
+/** A restore job's 202 answer: the steps it will run, in order; each follows as `restoreStep` notices. */
+export type RestoreStarted = { steps: RestoreStep[] };
 
 /**
  * The answer to a command, to `POST /api/servers/:id/backup` (a Mod's `backup start` output; a factorio server's save

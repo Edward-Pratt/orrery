@@ -6,16 +6,16 @@
 // and `<root>/agent.log`, URL query strings stripped) and wires the rest: the unit's state (to `HubClient` and
 // `GameEvents`) and the agent's own stops (`ServiceWatch`'s `stopping`, to `HubClient.stopping`); RCON's answers (to
 // `HubClient`, to `GameEvents` for its hello, and to `Saves.played`); the Factorio mod's game events and their
-// `state`, the saves list and each save's `backup`, and a host sample every 60 s go to `HubClient`. The hub's
-// requests: `serviceAct` (`ServiceWatch.act`), `logs`, `log` and `journal` (`Logs`), `restore` (`Saves`; refused
-// while a game update or a game settings save runs (`GameSettings.busy`), and while a deploy unit runs:
-// `Deploys.idle`), `update`, `updateResume` and `updateCancel` (`Updates`, on the same `ServiceWatch` and `Saves`,
-// with `image.json` from beside the config, `HubClient.connected`, `HubClient.latestInstalled` and `Deploys.idle`, an
-// update refused while `GameSettings.busy` too; `updateResume` and `updateCancel` act on the one update running,
-// whatever their request ids), `deploy` (`Deploys`, with this release's version; refused while `Updates.busy` or
-// `GameSettings.busy`: "a game settings save is running"), `settingsSet` (`GameSettings`, on the config folder,
-// `ServiceWatch.read` and the commands' `RconSession`; refused while `Updates.busy` and while a deploy unit runs:
-// `Deploys.idle`), `saveUploadStart` (refused while `Updates.busy`), `saveChunk` (its base64 decoded),
+// `state`, the saves list and each save's `backup`, and a host sample every 60 s go to `HubClient`. Which of the long
+// operations waits for which is `Operations` (`operations.ts`): `Updates.busy`, `GameSettings.busy`,
+// `Saves.restoring` and `Saves.uploading` are its sources, `Deploys.idle` its deploy units; `Updates.idle`,
+// `GameSettings.ready` and `Deploys.busy` ask it, and `restore`, `deploy` and `saveUploadStart` run through it. The
+// hub's requests: `serviceAct` (`ServiceWatch.act`), `logs`, `log` and `journal` (`Logs`), `restore` (`Saves`),
+// `update`, `updateResume` and `updateCancel` (`Updates`, on the same `ServiceWatch` and `Saves`, with `image.json`
+// from beside the config, `HubClient.connected` and `HubClient.latestInstalled`; `updateResume` and `updateCancel` act
+// on the one update running, whatever their request ids), `deploy` (`Deploys`, with this release's version),
+// `settingsSet` (`GameSettings`, on the config folder, `ServiceWatch.read` and the commands' `RconSession`),
+// `saveUploadStart`, `saveChunk` (its base64 decoded),
 // `saveUploadEnd` and `saveUploadCancel` (`Saves`), `playerLists` and `moderate` (`Moderation`, on the data folder,
 // the commands' `RconSession`, `StatusPoller.players`, `ServiceWatch.state`, `GameSettings.verification`, and
 // `GameSettings.refresh` after a promote or demote). Each `/orrery-status` answer also goes to `Updates.status` (the
@@ -39,6 +39,7 @@ import { HostSampler } from './host.ts';
 import { HubClient } from './hub.ts';
 import { AGENT_LOG, AgentLog, Logs, logTo } from './logs.ts';
 import { Moderation } from './moderation.ts';
+import { Operations } from './operations.ts';
 import { RconSession } from './rcon-session.ts';
 import { Saves } from './saves.ts';
 import { GameSettings } from './settings.ts';
@@ -55,8 +56,6 @@ function agentVersion(): string {
 }
 
 /** The config file; setup's `image.json` sits beside it. */
-/** Why a game update, a restore or a deploy is refused while a `settingsSet` runs or waits. */
-const SETTINGS_BUSY = 'a game settings save is running';
 const configPath = (): string => process.env.ORRERY_AGENT_CONFIG ?? CONFIG_PATH;
 const load = (): Config => loadConfig(configPath(), process.env, process.env.ORRERY_AGENT_ROOT ?? AGENT_ROOT);
 
@@ -79,6 +78,7 @@ function run(): void {
   const service = new ServiceWatch(config.server.unit);
   const logs = new Logs({ data, root: config.root, unit: config.server.unit });
   const saves = new Saves({ dir: join(data, 'saves'), log: join(data, 'factorio-current.log'), run, unit: () => service.read() });
+  const ops = new Operations(() => deploys.idle());
   const hub: HubClient = new HubClient({
     config,
     version,
@@ -96,29 +96,15 @@ function run(): void {
       logs: () => logs.list(),
       log: ({ name }) => logs.log(name),
       journal: ({ unit }) => logs.journal(unit),
-      // Neither during a game update or a game settings save nor during a deploy, whose restart of the agent would cut it short.
-      // Checked again after `idle`: an update or a settings save may have begun while the deploy units were listed.
-      restore: async ({ name }) => {
-        const refuse = () => {
-          if (updates.busy) throw new Error('a game update is running');
-          if (settings.busy) throw new Error(SETTINGS_BUSY);
-        };
-        refuse();
-        await deploys.idle();
-        refuse();
-        return saves.restore(name);
-      },
+      restore: ({ name }) => ops.run('restore', () => saves.restore(name)),
       update: (req) => updates.update(req),
       // Their request ids are their own (docs/protocol.md): each acts on the one update running.
       updateResume: () => updates.resume(),
       updateCancel: () => updates.cancel(),
-      deploy: ({ tag }) => deploys.deploy(tag),
+      deploy: ({ tag }) => ops.run('deploy', () => deploys.deploy(tag)),
       settingsSet: (req) => settings.set(req),
       // An upload from the dashboard: stored next to the world as a save of its own (loading it is a restore).
-      saveUploadStart: async ({ upload, name, size, sha256 }) => {
-        if (updates.busy) throw new Error('a game update is running');
-        await saves.uploadStart(upload, name, size, sha256);
-      },
+      saveUploadStart: ({ upload, name, size, sha256 }) => ops.run('upload', () => saves.uploadStart(upload, name, size, sha256)),
       saveChunk: ({ upload, offset, data }) => saves.uploadChunk(upload, offset, Buffer.from(data, 'base64')),
       saveUploadEnd: async ({ upload }) => ({ name: await saves.uploadEnd(upload, hub.latestInstalled?.factorio) }),
       saveUploadCancel: ({ upload }) => saves.uploadCancel(upload),
@@ -138,18 +124,13 @@ function run(): void {
     gameUp: () => hub.gameUp,
     connected: () => hub.connected,
     installed: () => hub.latestInstalled,
-    // Not during a game settings save, which writes the config folder and runs live commands, nor a deploy.
-    idle: async () => {
-      if (settings.busy) throw new Error(SETTINGS_BUSY);
-      await deploys.idle();
-    },
+    idle: () => ops.ready('update'),
   });
   const deploys: Deploys = new Deploys({
     root: config.root,
     state: config.state,
     version,
-    // A deploy restarts the agent: not during a game update, a game settings save, a restore or an upload, which it would cut short.
-    busy: () => (updates.busy ? 'a game update is running' : settings.busy ? SETTINGS_BUSY : saves.busy),
+    busy: () => ops.blocked('deploy'),
     send: (msg) => hub.deliver(msg),
   });
   const settings: GameSettings = new GameSettings({
@@ -158,13 +139,13 @@ function run(): void {
     log: join(data, 'factorio-current.log'),
     unit: service,
     run,
-    // Neither during a game update, which swaps the server's files, nor during a deploy, whose restart cuts it short.
-    ready: async () => {
-      if (updates.busy) throw new Error('a game update is running');
-      await deploys.idle();
-    },
+    ready: () => ops.ready('settings'),
     push: (report) => hub.settings(report),
   });
+  ops.source('update', () => updates.busy);
+  ops.source('settings', () => settings.busy);
+  ops.source('restore', () => saves.restoring);
+  ops.source('upload', () => saves.uploading);
   const status = new StatusPoller({
     port: config.server.rconPort,
     password: config.rconPassword,

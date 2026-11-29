@@ -36,13 +36,13 @@ test('restore refuses while the unit is active: a fresh systemctl show, from the
 test('a restore is busy while it copies, so a deploy waits; a refused one leaves nothing busy', async (t) => {
   const w = await world(t);
   await file(w.saves, 'world.zip', T0);
-  assert.equal(w.s.busy, null);
+  assert.equal(w.s.restoring, false);
   const copying = w.s.restore('world.zip');
-  assert.equal(w.s.busy, 'a restore is running', 'from the call on, before any await');
+  assert.equal(w.s.restoring, true, 'from the call on, before any await');
   await copying;
-  assert.equal(w.s.busy, null);
+  assert.equal(w.s.restoring, false);
   await assert.rejects(w.s.restore('nope.zip'));
-  assert.equal(w.s.busy, null);
+  assert.equal(w.s.restoring, false);
 });
 
 test('restore refuses a symlinked save and any name not listed', async (t) => {

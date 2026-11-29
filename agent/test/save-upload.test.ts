@@ -143,9 +143,9 @@ test('an upload arrives in order and is stored as uploaded-<time>-<name>.zip, 2 
   assert.deepEqual((await saves.list()).saves.map((s) => s.name), ['world.zip'], 'a partial upload is no save');
   await send(saves, bytes);
   const storing = saves.uploadEnd(ID, '2.1.24');
-  assert.equal(saves.busy, 'a save is being uploaded', 'still busy while it is checked and stored');
+  assert.equal(saves.uploading, true, 'still busy while it is checked and stored');
   const name = await storing;
-  assert.equal(saves.busy, null);
+  assert.equal(saves.uploading, false);
   assert.match(name, /^uploaded-\d{8}T\d{6}Z-Base-Game\.zip$/);
   assert.deepEqual((await readdir(dir)).sort(), [name, 'world.zip'].sort(), 'the partial file is gone');
   assert.equal((await stat(join(dir, name))).mtimeMs, newest - 2000, 'never the newest: a start loads it only through a restore');
@@ -188,11 +188,11 @@ test('a piece out of order, past the size, or with no start is refused; a damage
 test('a cancel removes the partial file, and an upload with too little room is refused before a byte', async (t) => {
   const { dir, saves } = await folder(t);
   await saves.uploadStart(ID, 'w.zip', 10, 'f'.repeat(64));
-  assert.equal(saves.busy, 'a save is being uploaded', 'a deploy waits for an open upload');
+  assert.equal(saves.uploading, true, 'a deploy waits for an open upload');
   await saves.uploadChunk(ID, 0, Buffer.alloc(4));
   await saves.uploadCancel(ID);
   assert.deepEqual(await readdir(dir), []);
-  assert.equal(saves.busy, null);
+  assert.equal(saves.uploading, false);
   await saves.uploadCancel(ID); // nothing to drop is fine
   await assert.rejects(saves.uploadStart(ID, 'huge.zip', Number.MAX_SAFE_INTEGER - UPLOAD_SPARE, 'f'.repeat(64)), /not enough space/);
   assert.deepEqual(await readdir(dir), []);

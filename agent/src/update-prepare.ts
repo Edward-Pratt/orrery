@@ -11,6 +11,7 @@
 // `O_NOFOLLOW`, a regular file of 1 MiB at most, and one that isn't Factorio's `{ mods: [{ name, enabled }] }` fails
 // prepare) and `mods/mod-settings.dat` copied (`copySettings`, again at the swap); the last update's `mods.prev` removed.
 // A `mod-settings.dat` copy that fails leaves no part file in `mods.next`. Downloads in `update-download.ts`.
+// `readModList(data)`: that read of the current list by itself (`saveInfo`'s mods the server runs, `save-info.ts`).
 import { mkdir, readdir, readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { openPlain } from './files.ts';
@@ -142,8 +143,10 @@ export async function prepare(c: UpdatesCtx, r: Running, req: Request<'update'>)
  * through the folder opened `O_NOFOLLOW`, a regular file of 1 MiB at most; it only says which of the release's own
  * mods are on). No file: an empty map (Factorio's default, every mod on). One that isn't Factorio's list fails prepare.
  */
-async function modList(c: UpdatesCtx): Promise<Map<string, boolean>> {
-  const { data } = c.o;
+const modList = (c: UpdatesCtx) => readModList(c.o.data);
+
+/** `readModList`: the same read of `<data>/mods/mod-list.json`, for `saveInfo` too (`save-info.ts`). */
+export async function readModList(data: string): Promise<Map<string, boolean>> {
   const text = await within(join(data, 'mods'), async (mods) => {
     const file = await openPlain(`${mods}/mod-list.json`);
     if (!file) {

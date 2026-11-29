@@ -1,109 +1,16 @@
+// An upload (`saves-upload.ts`): `uploadedName`; stored in order as `uploaded-<time>-<name>.zip`, 2 s older than the
+// newest save, and listed; a piece out of order, past the size or with no start refused, a damaged file or a newer
+// Factorio leaving nothing; a cancel, too little room, a new hub connection and a partial file an exit left. The save
+// checks themselves are `save-check.test.ts`, the saves built by hand `save-zip.ts`.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, open, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { deflateSync } from 'node:zlib';
-import { checkSave, compareVersions } from '../src/save-check.ts';
 import { Saves, UPLOAD_SPARE, uploadedName } from '../src/saves.ts';
 import type { UnitState } from '../src/service.ts';
-
-type Entry = { name: string; data?: Buffer; mode?: number; method?: 0 | 8 };
-
-/** A zip built by hand (stored or deflated entries), as Factorio's saves are: enough for `checkSave`. */
-function zip(entries: Entry[]): Buffer {
-  const locals: Buffer[] = [];
-  const centrals: Buffer[] = [];
-  let offset = 0;
-  for (const e of entries) {
-    const name = Buffer.from(e.name);
-    const raw = e.data ?? Buffer.alloc(0);
-    const method = e.method ?? 0;
-    const data = method === 8 ? deflateSync(raw, { level: 1 }).subarray(2, -4) : raw; // raw deflate: no zlib header or Adler
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(method, 8);
-    local.writeUInt32LE(data.length, 18);
-    local.writeUInt32LE(raw.length, 22);
-    local.writeUInt16LE(name.length, 26);
-    const central = Buffer.alloc(46);
-    central.writeUInt32LE(0x02014b50, 0);
-    central.writeUInt16LE(method, 10);
-    central.writeUInt32LE(data.length, 20);
-    central.writeUInt32LE(raw.length, 24);
-    central.writeUInt16LE(name.length, 28);
-    central.writeUInt32LE(((e.mode ?? 0o100644) << 16) >>> 0, 38);
-    central.writeUInt32LE(offset, 42);
-    locals.push(local, name, data);
-    centrals.push(central, name);
-    offset += 30 + name.length + data.length;
-  }
-  const cd = Buffer.concat(centrals);
-  const eocd = Buffer.alloc(22);
-  eocd.writeUInt32LE(0x06054b50, 0);
-  eocd.writeUInt16LE(entries.length, 8);
-  eocd.writeUInt16LE(entries.length, 10);
-  eocd.writeUInt32LE(cd.length, 12);
-  eocd.writeUInt32LE(offset, 16);
-  return Buffer.concat([...locals, cd, eocd]);
-}
-
-/** `level.dat0` as Factorio writes it: a zlib stream starting with the version's four u16s, then much more. */
-function level(version: string): Buffer {
-  const head = Buffer.alloc(8);
-  version.split('.').forEach((n, i) => head.writeUInt16LE(Number(n), i * 2));
-  head.writeUInt16LE(1, 6);
-  return deflateSync(Buffer.concat([head, Buffer.alloc(200_000, 7)]));
-}
-
-const save = (version = '2.1.24', top = 'w', method: 0 | 8 = 0) =>
-  zip([
-    { name: `${top}/level-init.dat`, data: Buffer.from('init') },
-    { name: `${top}/control.lua`, data: Buffer.from('-- freeplay') },
-    { name: `${top}/level.dat0`, data: level(version), method },
-  ]);
-
-async function check(t: TestContext, bytes: Buffer) {
-  const dir = await mkdtemp(join(tmpdir(), 'save-check-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  await writeFile(join(dir, 'x.zip'), bytes);
-  const fh = await open(join(dir, 'x.zip'));
-  try {
-    return await checkSave(fh, bytes.length);
-  } finally {
-    await fh.close();
-  }
-}
-
-test('checkSave reads the Factorio version from level.dat0, stored or deflated in the zip', async (t) => {
-  assert.deepEqual(await check(t, save()), { ok: true, version: '2.1.24' });
-  assert.deepEqual(await check(t, save('2.0.66', 'world', 8)), { ok: true, version: '2.0.66' });
-});
-
-test('checkSave refuses what is no Factorio save: not a zip, an unsafe name, two folders, a root file, a link, no level.dat0', async (t) => {
-  const reason = async (bytes: Buffer) => {
-    const r = await check(t, bytes);
-    assert.equal(r.ok, false);
-    return (r as { reason: string }).reason;
-  };
-  assert.match(await reason(Buffer.alloc(100, 1)), /not a zip/);
-  assert.match(await reason(Buffer.alloc(5)), /too small/);
-  assert.match(await reason(zip([{ name: 'w/level.dat0', data: level('2.1.24') }, { name: 'w/../../etc/x' }])), /unsafe name/);
-  assert.match(await reason(zip([{ name: '/abs/level.dat0', data: level('2.1.24') }])), /unsafe name/);
-  assert.match(await reason(zip([{ name: 'w\\level.dat0', data: level('2.1.24') }])), /unsafe name/);
-  assert.match(await reason(zip([{ name: 'w/level.dat0', data: level('2.1.24') }, { name: 'v/control.lua' }])), /more than one folder/);
-  assert.match(await reason(zip([{ name: 'level.dat0', data: level('2.1.24') }])), /outside a folder/);
-  assert.match(await reason(zip([{ name: 'w/level.dat0', data: level('2.1.24') }, { name: 'w/link', mode: 0o120777 }])), /symbolic link/);
-  assert.match(await reason(zip([{ name: 'w/control.lua', data: Buffer.from('x') }])), /no level\.dat0/);
-  assert.match(await reason(zip([{ name: 'w/level.dat0', data: Buffer.from('not zlib, not a version') }])), /no Factorio version|does not inflate/);
-});
-
-test('compareVersions orders X.Y.Z as numbers', () => {
-  assert.equal(compareVersions('2.1.24', '2.1.24'), 0);
-  assert.equal(compareVersions('2.1.9', '2.1.24'), -1);
-  assert.equal(compareVersions('2.2.0', '2.1.24'), 1);
-});
+import { save } from './save-zip.ts';
 
 test('uploadedName keeps safe characters of the file name only', () => {
   const ms = Date.UTC(2030, 0, 2, 3, 4, 5);

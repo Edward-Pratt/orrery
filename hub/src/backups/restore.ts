@@ -196,8 +196,12 @@ export class Restores {
     // Only a name the hub listed itself (its folder's, or its Agent's latest saves) reaches the script or the Agent.
     if (!(await source.list()).some((b) => b.name === name)) throw new RestoreRefused(404, `No backup ${name}.`);
     const gates = source.gates?.() ?? false;
-    // Before anything stops: a save the Agent would refuse is refused here (an older Agent reads no header).
-    if (stop && source.info && gates) refuseByHeader(await source.info(name), dropMods ?? []);
+    // Before anything stops: a save the Agent would refuse is refused here (an older Agent reads no header). One whose
+    // header can't be read is restored unchecked, as the Agent does; an Agent that can't answer fails the stop anyway.
+    if (stop && source.info && gates) {
+      const info = await source.info(name).catch(() => null);
+      if (info) refuseByHeader(info, dropMods ?? []);
+    }
     // Checked after the last await, and held in the same turn, so two requests can't both pass.
     if (this.#ops.held('restore', serverId)) throw new RestoreRefused(409, `A restore is already running on ${serverName}.`);
     const busy = this.#ops.blocked('restore', serverId);

@@ -4,9 +4,9 @@
 // finds a regular file on that folder's filesystem. `listSaves`: every `*.zip` but a name with a control character
 // (not `printable`: a newline in one would forge a log line), newest first, 500 at most, its `kind` (`kindOf`) and
 // `current` on the file whose path the last `Loading map` engine line in `factorio-current.log` (its first 1 MiB)
-// names (`loadedMap`), with the bytes free there. `pruneSaves` (after each save and restore): the newest 20 named and 3
-// world files stay, never the current world nor a name `hold` keeps for a running update (`release`); autosaves are
-// Factorio's. `sweepPartials` (`start`, before the first listing) removes every partial file (a restore's, a `keep`'s
+// names (`loadedSave`, which a restore's gate reads too), with the bytes free there. `pruneSaves` (after each save and
+// restore): the newest 10 pre-restore saves, 20 other named ones and 3 world files stay, never the current world nor a
+// name `hold` keeps for a running update (`release`); autosaves are Factorio's. `sweepPartials` (`start`, before the first listing) removes every partial file (a restore's, a `keep`'s
 // or an upload's: `PARTIAL`) (a regular one, its name printable) left by a copy the agent's exit cut short
 // (`process.exit` skips that `finally`), since neither the list nor pruning sees one; no restore of this agent runs
 // yet. `makeSave`: `/orrery-save <name>.zip` (the `.zip` in the command, as Factorio makes whatever follows a name's
@@ -19,7 +19,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { Save } from '../../hub/src/types.ts';
 import { head } from './files.ts';
 import { RconNoAnswer } from './rcon.ts';
-import { HEAD_MAX, KEEP_NAMED, KEEP_WORLD, PARTIAL, kindOf, loadedMap, past, saved, span, type SavesMsg, type SavesOptions } from './saves-rules.ts';
+import { HEAD_MAX, KEEP_NAMED, KEEP_PRE_RESTORE, KEEP_WORLD, PARTIAL, isPreRestore, kindOf, loadedMap, past, saved, span, type SavesMsg, type SavesOptions } from './saves-rules.ts';
 import { LIMITS, printable } from './wire.ts';
 
 /** `fn` on the saves folder opened once: `base` names it whatever its path points at later, `dev` is its filesystem. */
@@ -32,10 +32,18 @@ export async function within<T>(path: string, fn: (base: string, dev: number) =>
   }
 }
 
+/**
+ * The map Factorio last loaded, by the last `Loading map` line in `log`'s first 1 MiB: its path (null: none), and its
+ * file name when that path is in `dir` (the container mounts the data folder at the same path).
+ */
+export async function loadedSave(dir: string, log: string): Promise<{ path: string | null; name: string | null }> {
+  const path = loadedMap((await head(log, HEAD_MAX)) ?? '');
+  return { path, name: path !== null && posix.dirname(posix.normalize(path)) === dir ? posix.basename(path) : null };
+}
+
 /** The folder now: every `*.zip` that is a regular file, newest first, and the bytes free there. */
 export async function listSaves(dir: string, log: string): Promise<SavesMsg> {
-  const loaded = loadedMap((await head(log, HEAD_MAX)) ?? '');
-  const current = loaded !== null && posix.dirname(posix.normalize(loaded)) === dir ? posix.basename(loaded) : null;
+  const current = (await loadedSave(dir, log)).name;
   return within(dir, async (base, dev) => {
     const saves: Save[] = [];
     for (const name of await readdir(base)) {
@@ -51,7 +59,7 @@ export async function listSaves(dir: string, log: string): Promise<SavesMsg> {
   });
 }
 
-/** Keeps the newest 20 named saves and 3 world files, and every current or held one. */
+/** Keeps the newest 10 pre-restore saves, 20 other named ones and 3 world files, and every current or held one. */
 export async function pruneSaves(dir: string, list: () => Promise<SavesMsg>, held: ReadonlySet<string>): Promise<void> {
   let saves: Save[];
   try {
@@ -59,7 +67,9 @@ export async function pruneSaves(dir: string, list: () => Promise<SavesMsg>, hel
   } catch (err) {
     return console.error(`[saves] can't prune: ${(err as Error).message}`);
   }
-  const doomed = [...past(saves, 'named', KEEP_NAMED), ...past(saves, 'world', KEEP_WORLD)].filter((s) => !s.current && !held.has(s.name));
+  const pre = saves.filter((s) => isPreRestore(s.name));
+  const rest = saves.filter((s) => !isPreRestore(s.name));
+  const doomed = [...pre.slice(KEEP_PRE_RESTORE), ...past(rest, 'named', KEEP_NAMED), ...past(rest, 'world', KEEP_WORLD)].filter((s) => !s.current && !held.has(s.name));
   if (doomed.length === 0) return;
   await within(dir, async (base) => {
     for (const s of doomed) {

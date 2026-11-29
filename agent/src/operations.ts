@@ -8,6 +8,7 @@
 // agent's own deploy unit, which outlives a restart). `run(op, fn)`: checks, holds `op`, waits like `ready`, checks
 // again (whatever began meanwhile) and calls `fn` in that same step, so a part that marks itself only inside `fn` is
 // never caught between; the hold goes when `fn` settles. A deploy's own refusals (its unit, its tag) stay `Deploys`'.
+// A read is no operation: `saveInfo` (a save's header) waits for nothing and holds nothing off.
 
 /** The agent's long operations. */
 export type Op = 'update' | 'settings' | 'restore' | 'upload' | 'deploy';

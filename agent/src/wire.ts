@@ -15,11 +15,11 @@
 // fields, or say why not with the request's `id` when it had a usable one. The game connection reads `welcome`,
 // `reject`, `ToGame` (`say`, its `source` `discord` when left out, as docs/protocol.md allows; `notice`;
 // `linkResult`), `cmd` (a `command` of one line, 1 to 256 characters: the hub strips control characters) and `save`.
-// A `settingsSet` is checked field by field by `GAME_SETTINGS` (every key; a name trimmed; `game_password` left out,
-// null or by its pattern; at most 100 admins by theirs); the rules across fields are left to its handler
-// (`settings-rules.ts`); a `moderate`'s `action` one of the five, its `player` by the admins' rule and its `reason` at
-// most `LIMITS.reason` (200; `moderation.ts` cleans it again); `settingsFieldOk` gives one field's rule to
-// `settings-rules.ts`, which reads the file by them. Cutting to the hub's limits before sending: `cut`
+// A `restore`'s `dropMods` is optional, at most `LIMITS.mods` strings. A `settingsSet` is checked field by field by
+// `GAME_SETTINGS` (every key; a name trimmed; `game_password` left out, null or by its pattern; at most 100 admins
+// by theirs); the rules across fields are left to its handler (`settings-rules.ts`); a `moderate`'s `action` one of
+// the five, its `player` by the admins' rule and its `reason` at most `LIMITS.reason` (200; `moderation.ts` cleans it
+// again); `settingsFieldOk` gives one field's rule to `settings-rules.ts`, which reads the file by them. Cutting to the hub's limits before sending: `cut`
 // (surrogate-safe), `outputLines` (an RCON reply as `cmdResult` output: the first 500 lines, each 1 KiB) and
 // `replyLines` (a `log` or `journal` reply's last lines, each 1 KiB, the oldest dropped until `{ lines }` fits the
 // hub's 256 KiB for a reply's `data`), both `printable` line by line: `printable` makes every control character but a
@@ -253,7 +253,9 @@ const AGENT: Schemas<HubAgentMsg> = {
   journal: { id, unit: str() },
   logs: { id },
   log: { id, name: str() },
-  restore: { id, name: str() },
+  // `dropMods`: the save's mods the server lacks that the restore may drop; left out by an older hub (none).
+  restore: { id, name: str(), dropMods: (v) => (v === undefined ? undefined : list(str(), LIMITS.mods)(v)) },
+  saveInfo: { id, name: str() },
   update: {
     id,
     factorio: object({ version: str(), url: str(LIMITS.url), sha256: str() }),

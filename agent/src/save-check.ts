@@ -1,24 +1,29 @@
-// An uploaded file as a Factorio save, checked before it is stored: a zip whose entries all sit in one top folder with
-// safe names, holding `level.dat0`, whose zlib stream starts with the Factorio version that wrote it.
+// An uploaded file as a Factorio save, checked before it is stored, and a listed save's header before a restore: a zip
+// whose entries all sit in one top folder with safe names, holding `level.dat0`, whose zlib stream starts with the
+// Factorio version that wrote it and holds the mods it was made with.
 //
-// `checkSave(fh, size)`: an uploaded file as a Factorio save, never trusting it, every read capped: the zip's end
-// record in its last 64 KiB, no ZIP64 or split zip, at most 20,000 entries and an 8 MiB central directory in bounds;
-// every entry name relative with no empty, `.` or `..` part and no `\\`, no symbolic link, all in one top folder;
-// `<top>/level.dat0` there, stored or deflated, its first 64 KiB read and its first 1 KiB inflated (deflate expands
-// at most about 1032 to 1, so no output cap is needed), twice when Factorio's zlib stream (`78 01`) is inside; its
-// first three u16s are the version that wrote it (`X.Y.Z`, checked on real 2.1.24 saves). `compareVersions`.
+// `checkSave(fh, size)`: a file as a Factorio save, never trusting it, every read capped: the zip's end record in its
+// last 64 KiB, no ZIP64 or split zip, at most 20,000 entries and an 8 MiB central directory in bounds; every entry
+// name relative with no empty, `.` or `..` part and no `\\`, no symbolic link, all in one top folder;
+// `<top>/level.dat0` there, stored or deflated, its first 64 KiB read and inflated (`inflateHead`: a stream stopped
+// at 64 KiB of output, so a zip bomb can't grow it), twice when Factorio's zlib stream (`78 01`) is inside; its first
+// four u16s are the version that wrote it (`X.Y.Z`, then its `build`; checked on real 2.1.24 saves), and `mods` the
+// list `save-mods.ts`'s `modsIn` finds after it, or null when it can't be read (never a refusal). The names are
+// untrusted: refusals and display only. `compareVersions`.
 import type { FileHandle } from 'node:fs/promises';
-import { constants, inflateRawSync, inflateSync } from 'node:zlib';
+import { constants, createInflate, createInflateRaw, type Inflate, type InflateRaw, type ZlibOptions } from 'node:zlib';
+import type { FactorioMod } from '../../hub/src/types.ts';
+import { modsIn } from './save-mods.ts';
 
 /** The zip's end record is in its last 64 KiB plus its own 22 bytes (a comment is at most 65535 bytes). */
 const EOCD_SEARCH = 65_535 + 22;
 /** A central directory larger than this, or more entries, is no save of ours. */
 const MAX_CD = 8 * 1024 * 1024;
 export const MAX_ENTRIES = 20_000;
-/** How much of `level.dat0` is read: its version is in the first 8 bytes once inflated. */
+/** How much of `level.dat0` is read, and the most either inflate gives: its version and mods are near its start. */
 const HEAD = 64 * 1024;
 
-export type SaveCheck = { ok: true; version: string } | { ok: false; reason: string };
+export type SaveCheck = { ok: true; version: string; build: number; mods: FactorioMod[] | null } | { ok: false; reason: string };
 
 const refuse = (reason: string): SaveCheck => ({ ok: false, reason });
 
@@ -41,15 +46,40 @@ function safeName(name: string): boolean {
 }
 
 /**
- * Inflates the start of a stream: only its first `INPUT` bytes, so the output stays bounded (deflate expands at most
- * about 1032 to 1: 1 MiB here) without `maxOutputLength`, which throws rather than stopping; a cut stream is fine.
+ * Inflates the start of a stream: at most `HEAD` bytes of output, the stream stopped there (deflate expands about 1032
+ * to 1, and `maxOutputLength` throws rather than stopping); a cut stream is fine (`Z_SYNC_FLUSH`). Rejects only when
+ * not a byte came out; an error later keeps what came before it.
  */
-const INPUT = 1024;
-const partial = (inflate: typeof inflateSync, data: Buffer) => inflate(data.subarray(0, INPUT), { finishFlush: constants.Z_SYNC_FLUSH });
+function inflateHead(make: (o: ZlibOptions) => Inflate | InflateRaw, data: Buffer): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const z = make({ finishFlush: constants.Z_SYNC_FLUSH });
+    const out: Buffer[] = [];
+    let size = 0;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      z.destroy();
+      resolve(Buffer.concat(out).subarray(0, HEAD));
+    };
+    z.on('data', (chunk: Buffer) => {
+      out.push(chunk);
+      size += chunk.length;
+      if (size >= HEAD) finish();
+    });
+    z.on('end', finish);
+    z.on('error', (err) => {
+      if (size > 0) return finish();
+      done = true;
+      reject(err);
+    });
+    z.end(data);
+  });
+}
 
 /**
  * Checks the open file of `size` bytes as a Factorio save: never trusting it, every read capped. The answer is the
- * version that wrote it, `X.Y.Z`, or why it isn't a save.
+ * version that wrote it, `X.Y.Z`, its build and its mods (null: not readable), or why it isn't a save.
  */
 export async function checkSave(fh: FileHandle, size: number): Promise<SaveCheck> {
   if (size < 22) return refuse('it is too small to be a zip');
@@ -106,16 +136,16 @@ export async function checkSave(fh: FileHandle, size: number): Promise<SaveCheck
   const raw = await read(fh, start, Math.min(level.compSize, HEAD));
   let data: Buffer;
   try {
-    const stored = level.method === 0 ? raw : partial(inflateRawSync, raw);
+    const stored = level.method === 0 ? raw : await inflateHead(createInflateRaw, raw);
     // Factorio writes level.dat0 as a zlib stream (78 01 …); an older save may hold it plain.
-    data = stored[0] === 0x78 ? partial(inflateSync, stored) : stored;
+    data = stored[0] === 0x78 ? await inflateHead(createInflate, stored) : stored;
   } catch {
     return refuse('its level.dat0 does not inflate');
   }
   if (data.length < 8) return refuse('its level.dat0 is too short');
   const [major, minor, patch] = [data.readUInt16LE(0), data.readUInt16LE(2), data.readUInt16LE(4)];
   if (major < 1 || major > 9) return refuse("its level.dat0 holds no Factorio version this agent can read");
-  return { ok: true, version: `${major}.${minor}.${patch}` };
+  return { ok: true, version: `${major}.${minor}.${patch}`, build: data.readUInt16LE(6), mods: modsIn(data, major, minor, patch) };
 }
 
 /** -1, 0 or 1 as `a` is older than, the same as or newer than `b` (both `X.Y.Z`). */

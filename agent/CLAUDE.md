@@ -4,7 +4,9 @@ A Node service on a remote Host. It dials out to the hub with its token and runs
 the Factorio mod's events, the server's unit, saves, host samples, game updates and its own deploys (`update`,
 `updateResume`, `updateCancel` and `deploy`, from `agent-v1.1.0` on: release 2 in `docs/ROADMAP.md`; the hub's side is
 built separately against the same contract, and refuses both for an older Agent), and its game settings (`settings`
-and `settingsSet`, from `agent-v1.2.0` on: `docs/notes/factorio-world-settings.md`, stage A). Node 24+ + TypeScript, run directly (type stripping, no build step) like the hub. No runtime
+and `settingsSet`, from `agent-v1.2.0` on: `docs/notes/factorio-world-settings.md`, stage A), and restores with a save's
+header checked (`saveInfo`, `restore`'s `dropMods`, `restoreResult`, from `agent-v1.6.0` on: stage B, "Restore,
+extended"). Node 24+ + TypeScript, run directly (type stripping, no build step) like the hub. No runtime
 dependencies: Node built-ins only (game tarballs go through the Host's `xz`, which setup installs).
 
 ```bash
@@ -59,7 +61,8 @@ documentation, so read it before changing the file, and change it with the file.
   `hub-game.ts` (the game connection and its stopping rule), `hub-link.ts` (one TCP connection), `hub-retry.ts` (the
   reconnect waits), `hub-state.ts` (what `HubClient` keeps), `hub-files.ts` (`writeAtomic`, `installed.json`,
   `started.json`).
-- The server: `service.ts` (its unit), `rcon.ts` (`Rcon`, its errors and framing), `rcon-session.ts` (`RconSession`), `status.ts`, `gate.ts` (its starts), `moderation.ts`, `logs.ts`.
+- The server: `service.ts` (its unit), `rcon.ts` (`Rcon`, its errors and framing), `rcon-session.ts` (`RconSession`), `status.ts`, `gate.ts` (its starts), `restore-gate.ts` (`RestoreGate`: a restored copy's first start,
+  `<state>/restore.json`, `restoreResult`), `moderation.ts`, `logs.ts`.
 - The mod's events: `events.ts` (`GameEvents`: the listener, the gate's state, `seq` and the hello; re-exporting the
   rest), `events-gate.ts` (the log check, `Gate`, the size cap), `events-datagram.ts` (the event checks),
   `events-budget.ts` (`EventBudget`), `events-link.ts` (the link flow), `events-options.ts` (its options,
@@ -70,7 +73,10 @@ documentation, so read it before changing the file, and change it with the file.
   folder's files, `<state>/settings.json`), `settings-live.ts` (the `/config set` table, `/promote` and `/demote`).
 - Saves and files: `saves.ts` (`Saves`, re-exporting the rest), `saves-rules.ts` (the names, kinds, times, constants
   and types), `saves-folder.ts` (the folder opened once, the listing, pruning, the sweep at start, a save made and
-  waited for), `saves-copy.ts` (a restore, `keep`), `saves-upload.ts` (an upload), `save-check.ts`, `files.ts`.
+  waited for), `saves-copy.ts` (`keep`, and the copy a restore shares), `saves-restore.ts` (a restore: the hub's checks
+  and the pre-restore save), `saves-upload.ts` (an upload), `save-check.ts` (a file as a save: the zip, the version),
+  `save-mods.ts` (the mod list in its header), `save-info.ts` (`saveInfo`: the header against what the server runs),
+  `files.ts`.
 - Game updates and deploys: `update.ts` (`Updates`, re-exporting the rest), `update-ctx.ts` (its options and the
   context its flows share), `update-run.ts` (the steps in order), `update-checks.ts` (the input checks, `labels`),
   `update-download.ts`, `update-prepare.ts`, `update-backup.ts` (the saves and the hub's stop), `update-swap.ts` (swap,
@@ -115,7 +121,13 @@ documentation, so read it before changing the file, and change it with the file.
 - What the agent deletes or writes in `saves/` (pruning, a restored copy) goes through that folder opened once without
   following a symlink, so a `saves/` the container swapped for a link can't point it elsewhere. A restore copies from
   the open handle of a listed regular file, only while the unit is stopped (read again before the copy gets its
-  name), and never overwrites a file.
+  name), and never overwrites a file. A restored copy whose start failed is set aside the same way (linked to
+  `.failed-<copy>.restore`, never over a file), and a pre-restore save is a byte-for-byte copy 2 s older than its source.
+- A save's header (`level.dat0`, from a container-written or uploaded file) is read with every read capped (64 KiB in,
+  64 KiB out of each inflate, the stream stopped there). Its version and mod names drive refusals and display only,
+  never a path or a file name; a mod name that isn't a mod portal name makes the whole list unknown (`mods` null),
+  which skips the mods check and never refuses. `<state>/restore.json` (the restore gate's arming and undelivered
+  results) is the agent's own and read back shape-checked.
 - `deploy` starts one fixed unit, `orrery-agent-deploy@<tag>.service`, for a tag checked against `^agent-v\d+\.\d+\.\d+$`
   (the only part of the request it uses), through `execFile` with `--no-block --` before the unit; polkit allows
   factorio exactly that start, and the script it runs is root-owned and checks the tag again. A tag from

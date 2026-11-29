@@ -2,50 +2,27 @@
 // ORRERY_AGENT_CONFIG and ORRERY_AGENT_ROOT move the config file and the agent's folder, for tests and the local dev
 // loop only; on the Host they are unset.
 //
-// The entry point. `node src/index.ts` loads the config, sends everything it logs through `logs.ts` (to the journal
-// and `<root>/agent.log`, URL query strings stripped) and wires the rest: the unit's state (to `HubClient` and
-// `GameEvents`) and the agent's own stops (`ServiceWatch`'s `stopping`, to `HubClient.stopping`); RCON's answers (to
-// `HubClient`, to `GameEvents` for its hello, and to `Saves.played`); the Factorio mod's game events and their
-// `state`, the saves list and each save's `backup`, and a host sample every 60 s go to `HubClient`. Which of the long
-// operations waits for which is `Operations` (`operations.ts`): `Updates.busy`, `GameSettings.busy`,
-// `Saves.restoring` and `Saves.uploading` are its sources, `Deploys.idle` its deploy units; `Updates.idle`,
-// `GameSettings.ready` and `Deploys.busy` ask it, and `restore`, `deploy` and `saveUploadStart` run through it. The
-// hub's requests: `serviceAct` (`ServiceWatch.act`), `logs`, `log` and `journal` (`Logs`), `restore` (`Saves`),
-// `update`, `updateResume` and `updateCancel` (`Updates`, on the same `ServiceWatch` and `Saves`, with `image.json`
-// from beside the config, `HubClient.connected` and `HubClient.latestInstalled`; `updateResume` and `updateCancel` act
-// on the one update running, whatever their request ids), `deploy` (`Deploys`, with this release's version),
-// `settingsSet` (`GameSettings`, on the config folder, `ServiceWatch.read` and the commands' `RconSession`),
-// `saveUploadStart`, `saveChunk` (its base64 decoded),
-// `saveUploadEnd` and `saveUploadCancel` (`Saves`), `playerLists` and `moderate` (`Moderation`, on the data folder,
-// the commands' `RconSession`, `StatusPoller.players`, `ServiceWatch.state`, `GameSettings.verification`, and
-// `GameSettings.refresh` after a promote or demote). Each `/orrery-status` answer also goes to `Updates.status` (the
-// gate's evidence), to `GameSettings.rconUp` (a good or late start) and, as `installedOf`, to `HubClient.installed`;
-// each unit state to `GameSettings.service` too; `StatusPoller` takes `auto_pause` from `GameSettings.autoPause`;
-// each welcome calls `Updates.connected`, `Deploys.connected` and `GameSettings.refresh` (the `settings` push);
-// `Updates.start` runs first thing, ending an update a restart cut short, and `Deploys.start` polls for a deploy's
-// outcome. On the game connection `say`, `notice` and `linkResult` run as the mod's commands (`toGame`), a console
-// `cmd` as typed (its reply cut by `outputLines`) and `save` as `Saves.save`. Every RCON command runs on one
-// `RconSession` of its own, apart from the status poll's. With no hub reachable it keeps running (the hub client
-// retries, and logs once per change). SIGTERM or SIGINT: `HubClient.stop` (`bye`, both connections closed), then exit
-// 0. `node src/index.ts check` runs `check.ts` and exits 1 on any `FAIL` (a bad config among them), else 0. The
-// version is `agent-v` + `package.json`'s.
+// The entry point, wiring only. `node src/index.ts` loads the config, sends everything it logs through `logs.ts` (to
+// the journal and `<root>/agent.log`, URL query strings stripped), builds the parts (`parts.ts`, with `Operations`:
+// which long operation waits for which), the `HubClient` with the hub's requests and what each welcome does
+// (`handlers.ts`; on the game connection `say`, `notice` and `linkResult` run as the mod's commands (`toGame`), a
+// console `cmd` as typed (its reply cut by `outputLines`) and `save` as `Saves.save`), what the parts tell each other
+// and the host samples (`wire-events.ts`), and starts them, stopping them on SIGTERM or SIGINT (`lifecycle.ts`: `bye`,
+// both connections closed, exit 0). Every RCON command runs on one `RconSession` of its own, apart from the status
+// poll's. With no hub reachable it keeps running (the hub client retries, and logs once per change). `node
+// src/index.ts check` runs `check.ts` and exits 1 on any `FAIL` (a bad config among them), else 0. The version is
+// `agent-v` + `package.json`'s.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { check } from './check.ts';
 import { AGENT_ROOT, CONFIG_PATH, loadConfig, type Config } from './config.ts';
-import { Deploys } from './deploy.ts';
-import { GameEvents, toGame } from './events.ts';
-import { HostSampler } from './host.ts';
+import { toGame } from './events.ts';
+import { handlers, welcomed } from './handlers.ts';
 import { HubClient } from './hub.ts';
-import { AGENT_LOG, AgentLog, Logs, logTo } from './logs.ts';
-import { Moderation } from './moderation.ts';
-import { Operations } from './operations.ts';
-import { RconSession } from './rcon-session.ts';
-import { Saves } from './saves.ts';
-import { GameSettings } from './settings.ts';
-import { ServiceWatch } from './service.ts';
-import { StatusPoller } from './status.ts';
-import { Updates, installedOf } from './update.ts';
+import { startAll, stopOnSignals } from './lifecycle.ts';
+import { AGENT_LOG, AgentLog, logTo } from './logs.ts';
+import { buildParts } from './parts.ts';
+import { wireEvents } from './wire-events.ts';
 import { outputLines } from './wire.ts';
 
 /** This release as the hub and deploys name it: `agent-v` and package.json's version (0.0.0 outside a release). */
@@ -72,156 +49,19 @@ function run(): void {
   logTo(new AgentLog(join(config.root, AGENT_LOG)));
   const version = agentVersion();
   console.log(`[agent] ${version}: agent ${config.id}, server ${config.server.id}`);
-  const data = config.server.data;
-  const commands = new RconSession(config.server.rconPort, config.rconPassword);
-  const run = (command: string) => commands.exec(command);
-  const service = new ServiceWatch(config.server.unit);
-  const logs = new Logs({ data, root: config.root, unit: config.server.unit });
-  const saves = new Saves({ dir: join(data, 'saves'), log: join(data, 'factorio-current.log'), run, unit: () => service.read() });
-  const ops = new Operations(() => deploys.idle());
+  const p = buildParts(config, version, join(dirname(configPath()), 'image.json'), () => hub);
   const hub: HubClient = new HubClient({
     config,
     version,
-    toGame: (msg) => void toGame(run, msg),
-    command: async (command) => outputLines(await run(command)),
-    save: () => void saves.save(),
-    welcomed: () => {
-      updates.connected();
-      deploys.connected();
-      void settings.refresh();
-      void saves.dropUploads(); // an upload the last connection cut off never ends: its hub has none on this one
-    },
-    handlers: {
-      serviceAct: ({ action }) => service.act(action),
-      logs: () => logs.list(),
-      log: ({ name }) => logs.log(name),
-      journal: ({ unit }) => logs.journal(unit),
-      restore: ({ name }) => ops.run('restore', () => saves.restore(name)),
-      update: (req) => updates.update(req),
-      // Their request ids are their own (docs/protocol.md): each acts on the one update running.
-      updateResume: () => updates.resume(),
-      updateCancel: () => updates.cancel(),
-      deploy: ({ tag }) => ops.run('deploy', () => deploys.deploy(tag)),
-      settingsSet: (req) => settings.set(req),
-      // An upload from the dashboard: stored next to the world as a save of its own (loading it is a restore).
-      saveUploadStart: ({ upload, name, size, sha256 }) => ops.run('upload', () => saves.uploadStart(upload, name, size, sha256)),
-      saveChunk: ({ upload, offset, data }) => saves.uploadChunk(upload, offset, Buffer.from(data, 'base64')),
-      saveUploadEnd: async ({ upload }) => ({ name: await saves.uploadEnd(upload, hub.latestInstalled?.factorio) }),
-      saveUploadCancel: ({ upload }) => saves.uploadCancel(upload),
-      playerLists: () => moderation.lists(),
-      moderate: (req) => moderation.act(req),
-    },
+    toGame: (msg) => void toGame(p.run, msg),
+    command: async (command) => outputLines(await p.run(command)),
+    save: () => void p.saves.save(),
+    welcomed: () => welcomed(p),
+    handlers: handlers(p, () => hub.latestInstalled?.factorio),
   });
-  const updates: Updates = new Updates({
-    install: config.server.install,
-    data,
-    state: config.state,
-    image: join(dirname(configPath()), 'image.json'),
-    unit: service,
-    saves,
-    send: (msg) => hub.send(msg),
-    deliver: (msg) => hub.deliver(msg),
-    gameUp: () => hub.gameUp,
-    connected: () => hub.connected,
-    installed: () => hub.latestInstalled,
-    idle: () => ops.ready('update'),
-  });
-  const deploys: Deploys = new Deploys({
-    root: config.root,
-    state: config.state,
-    version,
-    busy: () => ops.blocked('deploy'),
-    send: (msg) => hub.deliver(msg),
-  });
-  const settings: GameSettings = new GameSettings({
-    config: join(data, 'config'),
-    state: config.state,
-    log: join(data, 'factorio-current.log'),
-    unit: service,
-    run,
-    ready: () => ops.ready('settings'),
-    push: (report) => hub.settings(report),
-  });
-  ops.source('update', () => updates.busy);
-  ops.source('settings', () => settings.busy);
-  ops.source('restore', () => saves.restoring);
-  ops.source('upload', () => saves.uploading);
-  const status = new StatusPoller({
-    port: config.server.rconPort,
-    password: config.rconPassword,
-    settings: join(config.server.data, 'config', 'server-settings.json'),
-    autoPause: () => settings.autoPause,
-  });
-  const moderation = new Moderation({
-    data,
-    run,
-    players: () => status.players,
-    unit: () => service.state,
-    verification: () => settings.verification,
-    adminsChanged: () => void settings.refresh(),
-  });
-  const events = new GameEvents({
-    port: config.server.agentUdpPort,
-    factorioPort: config.server.factorioUdpPort,
-    log: join(config.server.data, 'factorio-current.log'),
-    players: () => status.players,
-    run,
-  });
-  const host = new HostSampler(config.mounts);
-  service.on('change', (s) => {
-    hub.service(s);
-    events.service(s);
-    settings.service(s);
-  });
-  service.on('stopping', () => hub.stopping());
-  status.on('status', (r, s) => {
-    hub.status(r);
-    events.rconUp();
-    settings.rconUp();
-    saves.played(r.players.length > 0);
-    updates.status(s);
-    hub.installed(installedOf(s));
-  });
-  saves.on('saves', (m) => hub.saves(m));
-  saves.on('backup', (b) => hub.backup(b));
-  events.on('event', (e) => hub.event(e));
-  events.on('state', (s) => hub.events(s));
-  status.on('stalled', () => hub.stalled());
-  status.on('down', () => hub.down());
-  const sample = () =>
-    host.sample().then(
-      (s) => s && hub.sample(s),
-      (err: Error) => console.error(`[host] sample failed: ${err.message}`),
-    );
-  void sample(); // the first CPU reading, which the next sample measures from
-  const sampling = setInterval(() => void sample(), 60_000);
-  hub.start();
-  service.start();
-  status.start();
-  events.start();
-  saves.start();
-  void updates.start();
-  deploys.start();
-  void settings.start();
-
-  let stopping = false;
-  const shutdown = (signal: string) => {
-    if (stopping) return;
-    stopping = true;
-    console.log(`[agent] ${signal}: saying bye`);
-    clearInterval(sampling);
-    status.stop();
-    service.stop();
-    events.stop();
-    saves.stop();
-    updates.stop();
-    deploys.stop();
-    settings.stop();
-    commands.close();
-    void hub.stop().then(() => process.exit(0));
-  };
-  process.on('SIGTERM', () => shutdown('SIGTERM'));
-  process.on('SIGINT', () => shutdown('SIGINT'));
+  const sampling = wireEvents(p, hub);
+  startAll(p, hub);
+  stopOnSignals(p, hub, sampling);
 }
 
 const [command] = process.argv.slice(2);

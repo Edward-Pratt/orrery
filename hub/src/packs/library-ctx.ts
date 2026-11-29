@@ -5,6 +5,7 @@
 // and `publish`, the `libraryAdd` target events (`target` `library`, `id` `packs` or `runtimes`: progress, then
 // finished ok/cancelled/failed with a reason; not posted to Discord). `LibraryRefused` (400/404/409). Hub core.
 
+import type { Hold } from '../operations.ts';
 import { rm } from 'node:fs/promises';
 import type { RunningLibraryAdd } from '../api.ts';
 import type { LibraryAdd, TargetEvent } from '../types.ts';
@@ -22,7 +23,8 @@ export class LibraryRefused extends Error {
 /** How often a download's byte count goes on the stream. */
 export const TICK_MS = 1_000;
 
-export type Add = RunningLibraryAdd & { actor: string; source: string; abort: AbortController; cancelled: boolean; storing: boolean };
+/** A running add; `hold`: its `libraryAdd` hold in `Operations`, given back at its end. */
+export type Add = RunningLibraryAdd & { actor: string; source: string; abort: AbortController; cancelled: boolean; storing: boolean; hold: Hold };
 
 /** What the library flows need of `Library`: see the header. */
 export type LibraryCtx = {
@@ -47,6 +49,7 @@ export function progress(c: LibraryCtx, add: Add, detail: string): void {
 export async function finish(c: LibraryCtx, add: Add, outcome: 'ok' | 'cancelled' | 'failed', reason: string, temp: string): Promise<void> {
   await rm(temp, { recursive: true, force: true }).catch(() => {});
   c.add = undefined;
+  add.hold.release();
   if (c.closed) return;
   c.d.hub.audit(add.actor, add.kind === 'pack' ? 'library add' : 'library runtime add', 'library', `${add.name} ${add.version}: ${outcome}${reason ? `: ${reason}` : ''}`);
   publish(c, add, { phase: 'finished', outcome, reason });

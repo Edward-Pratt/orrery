@@ -5,15 +5,15 @@
 // the saves it last pushed (the Agent copies the save as the newest, which the next start loads), answered within
 // `AGENT_RESTORE_MS` (10 min, not the 30 s of other requests: the copy of a big save can take longer); refusing
 // (`RestoreRefused`: 404/409) unless the server's linked service is stopped (an Agent's: its pushed state), the name
-// is one its source lists, and no restore runs on it, nor a hub deploy (`Deploys.busy()`) or its Agent's own deploy
-// (`Deploys.agentBusy`, until its result) nor a pack or game update on it (`updating(id)`, which names the kind; a
-// save of its game settings too, `GameSettings.busy`); `busy(id?)` says whether a restore runs (on any: a hub deploy
-// waits for it; on a server: a pack or game update, and its Agent's deploy, do); a restore done tells
-// `Packs.restored` (it ends a rollback's offer); every attempt on a known server audited as `restore`. Hub core.
+// is one its source lists, and nothing its row of `Operations` names holds (a restore on it, a pack or game update, a
+// save of its game settings or a save upload on it, its Agent's deploy until its result, a hub deploy: the hold's
+// words, then "restore once it is done"), checked after the last await and held (`restore`) in the same step until it
+// ends; a restore done tells `Packs.restored` (it ends a rollback's offer); every attempt on a known server audited as `restore`. Hub core.
 
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import type { Agents } from '../agents/agents.ts';
+import type { Hold, Operations } from '../operations.ts';
 import { listBackups } from './backups.ts';
 import type { ServerHub } from '../servers/servers.ts';
 import type { Services } from '../services/services.ts';
@@ -71,19 +71,6 @@ export function agentRestore(agents: Pick<Agents, 'request'>, agentId: string, l
   };
 }
 
-/**
- * What else a restore must not race: a deploy (`deploying`: a hub deploy, whose restart would kill a restore halfway,
- * or the server's Agent's own, which restarts it; null for none) and a pack or game update on the server (`updating`:
- * which, null for none); `restored` hears of each one done.
- */
-export type RestoreChecks = {
-  deploying?: (serverId: string) => 'hub' | 'agent' | null;
-  updating?: (serverId: string) => string | null;
-  /** Whether a save is being uploaded to the server (`SaveUploads.busy`): the Agent writes its saves folder then. */
-  uploading?: (serverId: string) => boolean;
-  restored?: (serverId: string) => void;
-};
-
 /** Why a restore wasn't run: 404 (no such server or backup) or 409 (not now). */
 export class RestoreRefused extends Error {
   readonly status: 404 | 409;
@@ -102,20 +89,22 @@ export class Restores {
   #hub: Pick<ServerHub, 'get' | 'audit'>;
   #services: Pick<Services, 'ofServer'>;
   #sources: Map<string, RestoreSource>;
-  #o: Required<RestoreChecks>;
-  #running = new Set<string>();
+  #ops: Operations;
+  #restored: (serverId: string) => void;
 
-  /** `sources`: each server that can be restored, by id. */
-  constructor(hub: Pick<ServerHub, 'get' | 'audit'>, services: Pick<Services, 'ofServer'>, sources: Map<string, RestoreSource>, o: RestoreChecks = {}) {
+  /** `sources`: each server that can be restored, by id; `ops`: what a restore must not race; `restored` hears of each one done. */
+  constructor(
+    hub: Pick<ServerHub, 'get' | 'audit'>,
+    services: Pick<Services, 'ofServer'>,
+    sources: Map<string, RestoreSource>,
+    ops: Operations,
+    restored: (serverId: string) => void = () => {},
+  ) {
     this.#hub = hub;
-    this.#o = { deploying: () => null, updating: () => null, uploading: () => false, restored: () => {}, ...o };
     this.#services = services;
     this.#sources = sources;
-  }
-
-  /** Whether a restore runs on a server (`serverId` undefined: on any). */
-  busy(serverId?: string): boolean {
-    return serverId === undefined ? this.#running.size > 0 : this.#running.has(serverId);
+    this.#ops = ops;
+    this.#restored = restored;
   }
 
   /** Resolves with what the restore printed; rejects with `RestoreRefused`, or the script's (or the Agent's) error. */
@@ -123,45 +112,42 @@ export class Restores {
     const server = this.#hub.get(serverId);
     if (!server) throw new RestoreRefused(404, 'No such server.');
     let run: () => Promise<string>;
+    let hold: Hold;
     try {
-      run = await this.#check(serverId, server.name, name);
+      ({ run, hold } = await this.#check(serverId, server.name, name));
     } catch (err) {
       this.#hub.audit(by, 'restore', serverId, `${name}: refused: ${(err as Error).message}`);
       throw err;
     }
-    this.#running.add(serverId);
     try {
       const output = await run();
       this.#hub.audit(by, 'restore', serverId, `${name}: done`);
-      this.#o.restored(serverId);
+      this.#restored(serverId);
       return output;
     } catch (err) {
       this.#hub.audit(by, 'restore', serverId, `${name}: failed: ${(err as Error).message}`);
       throw err;
     } finally {
-      this.#running.delete(serverId);
+      hold.release();
     }
   }
 
-  /** The restore to run, once every check passed. */
-  async #check(serverId: string, serverName: string, name: string): Promise<() => Promise<string>> {
+  /** The restore to run, held, once every check passed. */
+  async #check(serverId: string, serverName: string, name: string): Promise<{ run: () => Promise<string>; hold: Hold }> {
     const service = this.#services.ofServer(serverId);
     if (!service) throw new RestoreRefused(409, `${serverName} has no linked service: restore it on the host with deploy/restore-backup.sh.`);
     const source = this.#sources.get(serverId);
     if (!source) throw new RestoreRefused(409, `${serverName} has no server folder.`);
     // Only a name the hub listed itself (its folder's, or its Agent's latest saves) reaches the script or the Agent.
     if (!(await source.list()).some((b) => b.name === name)) throw new RestoreRefused(404, `No backup ${name}.`);
-    const updating = this.#o.updating(serverId);
-    if (updating) throw new RestoreRefused(409, `A ${updating} is running on ${serverName}: restore once it is done.`);
-    if (this.#o.uploading(serverId)) throw new RestoreRefused(409, `A save upload is running on ${serverName}: restore once it is done.`);
+    // Checked after the last await, and held in the same turn, so two requests can't both pass.
+    if (this.#ops.held('restore', serverId)) throw new RestoreRefused(409, `A restore is already running on ${serverName}.`);
+    const busy = this.#ops.blocked('restore', serverId);
+    if (busy) throw new RestoreRefused(409, busy);
     if (service.state !== 'inactive' && service.state !== 'failed') {
       throw new RestoreRefused(409, `${service.unit} is ${service.state ?? 'not read yet'}: stop it first.`);
     }
-    // Checked after the last await, and marked running in the same turn, so two requests can't both pass.
-    if (this.#running.has(serverId)) throw new RestoreRefused(409, `A restore is already running on ${serverName}.`);
-    const deploying = this.#o.deploying(serverId);
-    if (deploying === 'hub') throw new RestoreRefused(409, 'A hub deploy is running: restore once it is done.');
-    if (deploying === 'agent') throw new RestoreRefused(409, `${serverName}'s Agent is being deployed: restore once it is done.`);
-    return () => source.run(name, service.unit);
+    const hold = this.#ops.take('restore', serverId, (why) => new RestoreRefused(409, why));
+    return { run: () => source.run(name, service.unit), hold };
   }
 }

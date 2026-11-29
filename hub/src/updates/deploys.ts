@@ -4,20 +4,21 @@
 // `deploy(part, tag, by, on?)` (`on`: the Mod's server, or the Agent's id): one at a time (an Agent's until its
 // `deployResult`, `deploy-agent.ts`), only a listed tag, refusing (`DeployRefused`: 404/409) an unknown server or
 // Agent, the running tag (an Agent's: what its hello named), a hub deploy while a restore runs, the hub, dashboard and
-// Agent below `FLOOR`, and a hub deploy while any pack or game update (`updating()`, which names the kind), a library
-// add (`Library.busy()`) or a New server install (`Packs.installRunning()`) runs, a Mod deploy while an update runs on
-// its server (`answer().packing` lists the servers a pack or game update runs on); a Mod's own refusals and its jar
-// swap are `deploy-mod.ts`'s, an Agent's `deploy-agent.ts`'s. The hub (after a database copy) and the dashboard:
+// Agent below `FLOOR`, and a hub or Mod deploy while a hold its row of `Operations` names stands (for the hub: a
+// restore, a pack or game update or a save upload anywhere, a library add, a New server install; for a Mod: a pack or
+// game update on its server), in the hold's words (`answer().packing` lists the servers a pack or game update runs
+// on); a Mod's own refusals and its jar swap are `deploy-mod.ts`'s, an Agent's `deploy-agent.ts`'s. The hub (after a database copy) and the dashboard:
 // `systemctl start --no-block <template>@<tag>.service` through `Run`, then the unit is watched to its end
 // (`deploy-rows.ts`, which also keeps the rows, the audit and the notices). A hub restart closes a
 // running Mod or Agent deploy as interrupted, and a later `deployResult` is ignored. `modBuild(mc)`: the newest Mod
-// release with an `orrery-<mc>-*.jar` build, and `download(tag, asset)` (a New server's Mod); `busy()`: a hub deploy
-// runs (for `Restores`, `Packs` and `GameUpdates`); `modBusy(id)`: a Mod deploy onto a server runs (for `Packs`);
-// `agentBusy(id)`: an Agent's deploy runs, until its result (for `GameUpdates` and `Restores`). Hub core.
+// release with an `orrery-<mc>-*.jar` build, and `download(tag, asset)` (a New server's Mod). Each deploy holds its
+// kind in `Operations` (`hubDeploy`, `modDeploy` on its server: its row's span, `deploy-rows.ts`, a hub row the last
+// hub left running too; `agentDeploy` on its server: until its result, `deploy-agent.ts`). Hub core.
 
 import { join } from 'node:path';
 import type { Agents } from '../agents/agents.ts';
 import type { GithubIntegration, ServerSettings } from '../config.ts';
+import type { Operations } from '../operations.ts';
 import type { Db } from '../stats/db.ts';
 import type { RestartScheduler } from '../servers/restarts.ts';
 import type { ServerHub } from '../servers/servers.ts';
@@ -26,7 +27,7 @@ import type { DeployPart, Release } from '../types.ts';
 import type { DeploysAnswer, PartReleases } from '../api.ts';
 import { AGENT_DEPLOY_MS, deployAgent } from './deploy-agent.ts';
 import { deployMod } from './deploy-mod.ts';
-import { begin, finish, HISTORY, unit, watch, type DeployCtx } from './deploy-rows.ts';
+import { begin, finish, HISTORY, hold, unit, watch, type DeployCtx } from './deploy-rows.ts';
 import type { GitHub } from './github.ts';
 import { DeployRefused, FLOOR, MOD_BUILD, newestFirst, TAG } from './release-rules.ts';
 import { loadedRelease, runningRelease } from './running-release.ts';
@@ -49,18 +50,8 @@ export type DeploysDeps = {
   hasMod: (serverId: string) => boolean;
   /** Only with the agents integration: each Agent, the version it said it runs, its requests and events. */
   agents?: Pick<Agents, 'get' | 'list' | 'request' | 'on' | 'off'>;
-  /** Whether a restore runs on a server (undefined: on any; a hub deploy's restart would kill it). */
-  restoring: (serverId?: string) => boolean;
-  /** What update runs on a server (undefined: on any): `pack update` or `game update`; null: none. */
-  updating: (serverId?: string) => string | null;
-  /** Whether a save of a server's game settings is under way (`GameSettings.busy`): its Agent's deploy would cut it short. */
-  settingsSaving?: (serverId: string) => boolean;
-  /** Whether a save is being uploaded to a server (undefined: to any): a hub deploy or its Agent's would cut it short. */
-  uploading?: (serverId?: string) => boolean;
-  /** Whether a library add runs (a hub deploy's restart would lose it). */
-  libraryAdding: () => boolean;
-  /** Whether a New server install runs (likewise). */
-  installing: () => boolean;
+  /** What a deploy must not race (a hub deploy's restart would kill it halfway), and each deploy's own hold. */
+  ops: Operations;
   /** The Minecraft version of a server's pack, from its library entry; undefined: none known. */
   mcOf: (serverId: string) => string | undefined;
   /** Where the database copy before a hub deploy goes. */
@@ -119,6 +110,7 @@ export class Deploys {
       timers: this.#timers,
       listeners: this.#listeners,
       agentDeploys: this.#agentDeploys,
+      holds: new Map(),
     };
   }
 
@@ -131,7 +123,10 @@ export class Deploys {
     for (const row of this.#d.db.deploys(HISTORY, { running: true })) {
       // A Mod deploy's countdown, and the wait for an Agent's hello, lived in the hub that started it.
       if (row.part === 'mod' || row.part === 'agent') finish(this.#c, row, 'failed', 'interrupted: the hub restarted');
-      else watch(this.#c, row);
+      else {
+        hold(this.#c, row); // its restart is still to come, or its unit still runs: what it waits for waits again
+        watch(this.#c, row);
+      }
     }
   }
 
@@ -154,11 +149,6 @@ export class Deploys {
     this.#checkedAt = Date.now();
   }
 
-  /** Whether a hub deploy runs (a restore must wait for it). */
-  busy(): boolean {
-    return this.#d.db.deploys(HISTORY, { running: true }).some((r) => r.part === 'hub');
-  }
-
   /** The newest Mod release with a build for a Minecraft version (a New server's Mod): its tag and asset; undefined: none. */
   modBuild(mc: string): { tag: string; asset: string } | undefined {
     for (const r of this.#of('mod')) {
@@ -171,16 +161,6 @@ export class Deploys {
   /** A release asset's bytes. */
   download(tag: string, asset: string): Promise<Uint8Array> {
     return this.#d.github.download(tag, asset);
-  }
-
-  /** Whether a Mod deploy onto a server runs (a pack update must wait for it). */
-  modBusy(serverId: string): boolean {
-    return this.#d.db.deploys(HISTORY, { running: true }).some((r) => r.part === 'mod' && r.target === serverId);
-  }
-
-  /** Whether an Agent's deploy runs, until its `deployResult` (a game update or a restore of its server must wait for it). */
-  agentBusy(agentId: string): boolean {
-    return this.#agentDeploys.has(agentId);
   }
 
   /** What runs against what is published, and the history newest first, 50 rows older than `before`. */
@@ -214,7 +194,7 @@ export class Deploys {
       newerAfterDays: this.#d.config.newerAfterDays,
       history: history.slice(0, HISTORY),
       older: history.length > HISTORY,
-      packing: this.#d.hub.list().flatMap((s) => (this.#d.updating(s.id) ? [s.id] : [])),
+      packing: this.#d.hub.list().flatMap((s) => (this.#d.ops.holder(s.id, ['packUpdate', 'gameUpdate']) ? [s.id] : [])),
     };
   }
 
@@ -240,14 +220,8 @@ export class Deploys {
     }
     const from = runningRelease(this.#d, part, on);
     if (from === tag) throw new DeployRefused(409, `${tag} is already running.`);
-    if (part === 'hub' && this.#d.restoring()) throw new DeployRefused(409, 'A restore is running: deploy the hub once it is done.');
-    const updating = part === 'hub' ? this.#d.updating() : null;
-    if (updating) throw new DeployRefused(409, `A ${updating} is running: deploy the hub once it is done.`);
-    if (part === 'hub' && this.#d.libraryAdding()) throw new DeployRefused(409, 'A library add is running: deploy the hub once it is done.');
-    if (part === 'hub' && this.#d.installing()) throw new DeployRefused(409, 'A New server install is running: deploy the hub once it is done.');
-    if (part === 'hub' && this.#d.uploading?.()) throw new DeployRefused(409, 'A save upload is running: deploy the hub once it is done.');
-    const onServer = server ? this.#d.updating(server.id) : null;
-    if (server && onServer) throw new DeployRefused(409, `A ${onServer} is running on ${server.name}: deploy the Mod once it is done.`);
+    const busy = part === 'hub' ? this.#d.ops.blocked('hubDeploy') : server ? this.#d.ops.blocked('modDeploy', server.id) : null;
+    if (busy) throw new DeployRefused(409, busy);
     if (part !== 'mod' && newestFirst(release, { tag: FLOOR[part], publishedAt: 0, assets: [] }) > 0) {
       throw new DeployRefused(409, `${tag} is older than ${FLOOR[part]}, the first release that can deploy.`);
     }

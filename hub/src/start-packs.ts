@@ -10,7 +10,7 @@ import type { Db } from './stats/db.ts';
 import type { Deploys } from './updates/deploys.ts';
 import { Library } from './packs/library.ts';
 import { Packs } from './packs/packs.ts';
-import type { Restores } from './backups/restore.ts';
+import type { Operations } from './operations.ts';
 import type { RestartScheduler } from './servers/restarts.ts';
 import type { ServerHub } from './servers/servers.ts';
 import type { Services } from './services/services.ts';
@@ -23,7 +23,7 @@ type PacksParts = {
   db: Db;
   services: Services | undefined;
   restarts: RestartScheduler;
-  restores: Restores | undefined;
+  ops: Operations;
   deploys: Deploys | undefined;
   agents: Agents | undefined;
   /** The mod port; set whenever Minecraft is on. */
@@ -32,7 +32,7 @@ type PacksParts = {
 };
 
 /** Builds uploads, the library and packs, each only with its integrations. */
-export function buildPacks(config: Config, deps: HubDeps, { hub, db, services, restarts, restores, deploys, agents, port, late }: PacksParts) {
+export function buildPacks(config: Config, deps: HubDeps, { hub, db, services, restarts, ops, deploys, agents, port, late }: PacksParts) {
   const { minecraft, github } = config.integrations;
   // Packs need the server's service (systemd) and its Mod (Minecraft): which servers have both, `Packs.has` says.
   // Uploads: for packs (a server's service and Mod), and for an Agent's server's uploaded saves.
@@ -49,9 +49,8 @@ export function buildPacks(config: Config, deps: HubDeps, { hub, db, services, r
       download: deps.download ?? fetch,
       githubToken: deps.githubToken,
       installing: (id) => late.packs?.installing(id) ?? [],
-      installRunning: () => late.packs?.installRunning() ?? false,
+      ops,
     });
-  late.library = library;
   const packs =
     services &&
     minecraft &&
@@ -67,8 +66,7 @@ export function buildPacks(config: Config, deps: HubDeps, { hub, db, services, r
         uploads,
         library: library!, // on whenever uploads are
         dataDir: dirname(config.dbPath),
-        restoring: (id) => restores?.busy(id) ?? false,
-        deploying: (id) => (deploys?.busy() ? 'hub' : deploys?.modBusy(id) ? 'mod' : null),
+        ops,
         // New server: the Mod comes from GitHub's releases, and the setup command names the hub's unit.
         install: deploys && {
           mods: deploys,

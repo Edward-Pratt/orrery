@@ -45,7 +45,10 @@ the hello's `agentVersion` and the `connected` file carry it, and an agent deplo
 Each file in `src/` starts with a comment that says its job and its contract. That comment is the file's
 documentation, so read it before changing the file, and change it with the file. By area:
 
-- Running: `index.ts` (the service, and `index.ts check`), `config.ts`, `host.ts` (host samples).
+- Running: `index.ts` (the service, and `index.ts check`: wiring only), `parts.ts` (every part built), `handlers.ts` (the
+  hub's requests, each welcome), `wire-events.ts` (what the parts tell each other, host samples), `lifecycle.ts` (the
+  starts, the stop on a signal), `config.ts`, `host.ts` (host samples), `operations.ts` (`Operations`: which long
+  operation waits for which, the hub's table for this one server; `docs/notes/operation-lock.md`).
 - The first-boot check: `check.ts` (the report: its order, the config and host lines, the count; re-exporting the
   rest), `check-ctx.ts` (the waits, paths, options, `Report` and what the checks share), `check-util.ts` (their
   helpers), `check-rcon.ts` (the unit and RCON, S2, S8), `check-stops.ts` (S1, S20, S3, S5), `check-events.ts` (S4),

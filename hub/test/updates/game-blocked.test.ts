@@ -51,7 +51,7 @@ test('a hub deploy and a restore are refused during a game update, and the deplo
 
   const deploy = await h.req('POST', '/api/deploys', { part: 'hub', tag: 'hub-v2.7.0' });
   assert.equal(deploy.status, 409);
-  assert.equal(await deploy.text(), 'A game update is running: deploy the hub once it is done.');
+  assert.equal(await deploy.text(), 'A game update is running on Space Age: deploy the hub once it is done.');
   assert.deepEqual((await h.json<DeploysAnswer>(h.req('GET', '/api/deploys'))).packing, ['space']);
   const restore = await h.req('POST', '/api/servers/space/restore', { name: 'orrery-20261101T000000Z.zip' });
   assert.equal(restore.status, 409);

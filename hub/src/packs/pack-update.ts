@@ -43,6 +43,7 @@ export function startUpdate(c: PacksCtx, serverId: string, source: unknown, by: 
     }
   }
   const changes = entry ? null : pending.map((p) => `${p.path} ${p.change}`);
+  const hold = c.d.ops.take('packUpdate', serverId, (why) => new PackRefused(409, why)); // checked above, in this step
   const job: Job = {
     id: 0,
     serverId,
@@ -61,8 +62,14 @@ export function startUpdate(c: PacksCtx, serverId: string, source: unknown, by: 
     log: [],
     backup: null,
     pre: null,
+    hold,
   };
-  job.id = c.d.db.startPackUpdate(serverId, { from: job.from, to: job.version, changes, by: byName, started: job.started });
+  try {
+    job.id = c.d.db.startPackUpdate(serverId, { from: job.from, to: job.version, changes, by: byName, started: job.started });
+  } catch (err) {
+    hold.release();
+    throw err;
+  }
   c.jobs.set(serverId, job);
   c.d.hub.audit(by, 'pack update', serverId, changes ? `changes applied to ${job.version}: ${changes.join(', ')}` : `${job.from} → ${job.version}`);
   c.d.hub.publish(serverId, { severity: 'info', kind: 'packUpdateStarted', from: job.from, to: job.version, by: byName });

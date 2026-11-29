@@ -4,13 +4,17 @@
 // Its hub and dashboard deploys' `target` is `production` (the name the history has always used), a Mod's its server, an Agent's its id. A hub or
 // dashboard deploy's unit (`<template>@<tag>.service`) is polled every 5 s until it is no longer activating and the
 // row closed from `<root>/deploy-status.json` (only that tag's, finished after the row started; else `failed`,
-// interrupted) — also by the next hub at start, as the hub's own deploy restarts it (`watch`). `DeployCtx` is what the deploy flows outside
-// the class share with `Deploys`. Hub core.
+// interrupted) — also by the next hub at start, as the hub's own deploy restarts it (`watch`). A hub deploy's row
+// holds `hubDeploy` in `Operations`, a Mod's `modDeploy` on its server, from `begin` (which refuses, 409, before any
+// row when the hold can't be taken: what it waits for began meanwhile) to `finish`; `hold` takes it again for a row
+// the last hub left running. `DeployCtx` is what the deploy flows outside the class share with `Deploys`. Hub core.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Hold } from '../operations.ts';
 import type { DeployOutcome, DeployPart, DeployRow } from '../types.ts';
 import type { DeploysDeps } from './deploys.ts';
+import { DeployRefused } from './release-rules.ts';
 
 export const LOG_LINES = 40;
 export const HISTORY = 50;
@@ -30,6 +34,8 @@ export type DeployCtx = {
   timers: Set<NodeJS.Timeout>;
   listeners: Set<() => void>;
   agentDeploys: Map<string, string>;
+  /** Each running hub or Mod row's hold, by its id. */
+  holds: Map<number, Hold>;
 };
 
 export function unit(c: DeployCtx, row: DeployRow): string {
@@ -37,9 +43,31 @@ export function unit(c: DeployCtx, row: DeployRow): string {
   return `${row.part === 'hub' ? hubTemplate : webTemplate}@${row.to}.service`;
 }
 
+/** A hub or Mod deploy's hold (409 when blocked); none for the other parts. */
+function take(c: DeployCtx, part: DeployPart, target: string): Hold | undefined {
+  const refused = (why: string) => new DeployRefused(409, why);
+  if (part === 'hub') return c.d.ops.take('hubDeploy', undefined, refused);
+  if (part === 'mod') return c.d.ops.take('modDeploy', target, refused);
+  return undefined;
+}
+
+/** Holds a row the last hub left running again. */
+export function hold(c: DeployCtx, row: DeployRow): void {
+  const held = take(c, row.part, row.target);
+  if (held) c.holds.set(row.id, held);
+}
+
 export function begin(c: DeployCtx, part: DeployPart, target: string, from: string | null, to: string, by: string): DeployRow {
   const started = Date.now();
-  const id = c.d.db.startDeploy({ part, target, from, to, by }, started);
+  const held = take(c, part, target); // before the row: a refusal leaves none
+  let id: number;
+  try {
+    id = c.d.db.startDeploy({ part, target, from, to, by }, started);
+  } catch (err) {
+    held?.release();
+    throw err;
+  }
+  if (held) c.holds.set(id, held);
   c.d.hub.audit(by, 'deploy', target, `${part} ${from ?? 'unknown'} → ${to}`);
   c.d.hub.publishTarget({ target: 'deploy', id: target, type: 'notice', severity: 'info', kind: 'deployStarted', part, from, to, by });
   return { id, part, target, from, to, by, started, finished: null, outcome: 'running', log: '' };
@@ -47,6 +75,8 @@ export function begin(c: DeployCtx, part: DeployPart, target: string, from: stri
 
 export function finish(c: DeployCtx, row: DeployRow, outcome: Exclude<DeployOutcome, 'running'>, log: string): void {
   c.d.db.finishDeploy(row.id, outcome, log.split('\n').slice(-LOG_LINES).join('\n'));
+  c.holds.get(row.id)?.release();
+  c.holds.delete(row.id);
   const { part, from, to, target } = row;
   const severity = outcome === 'ok' ? 'good' : 'problem';
   c.d.hub.publishTarget({ target: 'deploy', id: target, type: 'notice', severity, kind: 'deployFinished', part, from, to, outcome });

@@ -12,7 +12,8 @@
 // is tried again 10 minutes later (`SAVE_RETRY_MS`). `preUpdate(from)`: a game update's
 // `orrery-pre-update-<from>-<time>`, made and waited for like `save`'s but with no `backup` (the update's steps report
 // it), held until `release`. `prune` after each save and restore; `hold` keeps a name from it for a running update
-// until `release`. `busy` names a restore copying or an upload open, which a deploy waits for. `start` first removes every partial file an exit left (`sweepPartials`), then lists. The constants
+// until `release`. `restoring` (a restore copying) and `uploading` (an upload open or being stored) are its sources in
+// `Operations`, which a deploy waits for. `start` first removes every partial file an exit left (`sweepPartials`), then lists. The constants
 // (6 h, 10 minutes, 20, 3, 5 s, 5 minutes) are not settings.
 import { EventEmitter } from 'node:events';
 import { keepSave, restoreSave, type CopyCtx } from './saves-copy.ts';
@@ -209,14 +210,18 @@ export class Saves extends EventEmitter<{ saves: [SavesMsg]; backup: [BackupResu
 
   /** Copies the listed save `name` to `restored-<time>-<name>`, which the next start loads (`restoreSave`). */
   restore(name: string): Promise<void> {
-    this.#restoring++; // before the first await: a deploy checking `busy` right after sees it
+    this.#restoring++; // before the first await: a deploy checking `restoring` right after sees it
     return restoreSave(this.#ctx, name).finally(() => this.#restoring--);
   }
 
-  /** What a deploy, whose restart of the agent would cut it short, must wait for: a restore copying, an upload open or being stored. */
-  get busy(): string | null {
-    if (this.#restoring > 0) return 'a restore is running';
-    return this.#uploads.size > 0 || this.#storing > 0 ? 'a save is being uploaded' : null;
+  /** Whether a restore copies now: a deploy, whose restart of the agent would cut it short, waits for it. */
+  get restoring(): boolean {
+    return this.#restoring > 0;
+  }
+
+  /** Whether an upload is open or being stored: a deploy waits for it too. */
+  get uploading(): boolean {
+    return this.#uploads.size > 0 || this.#storing > 0;
   }
 
   /** A game update's held copy of the listed save `name` for its rollback; resolves with its name (`keepSave`). */

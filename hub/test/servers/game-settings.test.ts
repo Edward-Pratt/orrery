@@ -70,6 +70,7 @@ test('a save reaches the Agent as checked, answers what applied, and is audited 
   const r = await refused;
   assert.deepEqual([r.status, await r.text()], [502, 'A game update is running.']);
   assert.match((await h.audit())[0]![2]!, /game password changed \(refused: A game update is running\.\)$/);
+  assert.equal((await h.settings()).blocked, null, 'a refused save holds nothing after');
 
   const everything = JSON.stringify([logged, await h.audit(), h.notices, await h.settings(), h.live.since(0)]);
   assert.ok(!everything.includes(PASSWORD), 'the password is in no log line, audit entry, event or answer');

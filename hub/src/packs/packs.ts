@@ -2,7 +2,7 @@
 // (`PacksCtx`, `pack-ctx.ts`), the start and stop, and the public API, each method a call into the flow that does it:
 // `state`, `setRuntime`, `rollback`, `restored` (`pack-state.ts`); `compare`/`adopt` (`pack-compare.ts`); Extras and
 // Config edits (`pack-extras.ts`); `update` and `cancel` (`pack-update.ts`, its job's steps and waits `pack-job.ts`);
-// New server: `install`, `pending()`, `discard(id)` (`pack-install.ts`), `installRunning()`; `busy`,
+// New server: `install`, `pending()`, `discard(id)` (`pack-install.ts`); `busy`,
 // `installing(libraryId)` (a running install's entry too) (the servers whose running update installs an entry: it
 // can't be deleted). The pack zip's checks are `pack-zip.ts`'s, the request paths and Kept paths `pack-paths.ts`'s;
 // this file re-exports the names callers import from it. At start: Compare's scratch (`work/<server>/`) is cleared; a
@@ -16,6 +16,7 @@ import { join, resolve } from 'node:path';
 import type { CompareReport, EditPreview, PackRollback, PackState, PendingServers } from '../api.ts';
 import type { ServerSettings } from '../config.ts';
 import type { Db } from '../stats/db.ts';
+import type { Operations } from '../operations.ts';
 import type { Deploys } from '../updates/deploys.ts';
 import type { Library } from './library.ts';
 import type { RestartScheduler } from '../servers/restarts.ts';
@@ -62,11 +63,9 @@ export type PacksDeps = {
   /** Finished uploads, taken as an Extra. */
   uploads: Pick<Uploads, 'get' | 'take'>;
   /** Where every pack comes from: Compare, Adopt and updates install a library entry's zip. */
-  library: Pick<Library, 'entry' | 'zip' | 'runtime' | 'busy'>;
-  /** Whether a restore runs on a server. */
-  restoring: (serverId: string) => boolean;
-  /** What deploy runs that a pack update on a server must wait for: a hub deploy, or a Mod deploy onto it. */
-  deploying: (serverId: string) => 'hub' | 'mod' | null;
+  library: Pick<Library, 'entry' | 'zip' | 'runtime'>;
+  /** What a pack update or an install must not race, and their own holds. */
+  ops: Operations;
   /** New server, only with GitHub on: the Mod's releases, the hub's own unit (for the setup command) and its Mod port. */
   install?: {
     mods: Pick<Deploys, 'modBuild' | 'download'>;
@@ -170,11 +169,6 @@ export class Packs {
   installing(libraryId: number): string[] {
     const install = this.#c.install?.libraryId === libraryId ? [this.#c.install.id] : [];
     return [...[...this.#jobs.values()].filter((j) => j.libraryId === libraryId).map((j) => j.serverId), ...install];
-  }
-
-  /** Whether a New server install runs (a hub deploy and a library add wait for it). */
-  installRunning(): boolean {
-    return this.#c.install !== undefined;
   }
 
   /** The Pending servers, oldest first, each with its setup command, and the running install. */

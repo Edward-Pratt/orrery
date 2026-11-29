@@ -239,7 +239,7 @@ export async function agentServicesHub(t: TestContext, players: string[], agentV
   };
   // An Agent's unit is never this machine's: the hub's systemctl and journalctl never see it.
   t.after(() => assert.ok(!systemd.units().includes('factorio.service'), systemd.units().join(' ')));
-  return { app, cookie, get, agent, game, agentGot, gameGot, answer, ...frontend!, live: handle.live };
+  return { app, cookie, get, agent, game, agentGot, gameGot, answer, ...frontend!, live: handle.live, web: handle.web! };
 }
 
 /** What a request to the Agent asked for, without its fresh id. */

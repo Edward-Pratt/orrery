@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import type { AuditLog, RestoreStarted, SaveInfo } from '../src/api.ts';
 import { RESTORE_FLOOR } from '../src/backups/restore.ts';
 import { until } from './fake-mod.ts';
-import { ACTOR } from './web/web-hub.ts';
+import { ACTOR, loginAs } from './web/web-hub.ts';
 import { agentServicesHub, asked, eventually, GB, post, unstamped } from './start-hub.ts';
 
 const SAVE = 'orrery-20261031T060000Z.zip';
@@ -43,6 +43,20 @@ test("a save's header comes from its Agent; an Agent before the floor, an unknow
   const res = await pending;
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), INFO);
+});
+
+test('a job needs services.control on the server beyond servers.restore: it stops and starts the service', async (t) => {
+  const h = await hub(t);
+  const made = await post(h.app, h.cookie, '/api/roles', { name: 'Restorer', permissions: ['servers.restore'] });
+  assert.ok(made.ok, await made.clone().text());
+  const { id: roleId } = (await made.json()) as { id: string };
+  const { cookie } = await loginAs(h.web, { username: 'rhea', grants: [{ roleId }] });
+  for (const body of [{ name: SAVE, stop: true }, { name: SAVE, start: true }]) {
+    const res = await post(h.app, cookie, '/api/servers/space/restore', body);
+    assert.equal(res.status, 403);
+    assert.equal(await res.text(), 'Needs services.control on space');
+  }
+  assert.deepEqual(h.agentGot, []); // nothing asked of the Agent
 });
 
 test('a job checks the header before anything stops: missing mods not listed in dropMods are refused, nothing sent but saveInfo', async (t) => {

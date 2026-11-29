@@ -169,7 +169,8 @@ export type RestartRequest = { minutes: number };
  * (`SaveInfo.missing`). Without `stop` and `start`: only while the server's linked service is stopped (inactive or
  * failed), else 409, as without a linked service or with a restore already running; 404 for an unknown server or
  * backup; 502 with the script's error output (or the Agent's error) if it fails. With `stop` (stop it first, with the
- * usual countdown while players are on) or `start` (start it after): a job, answered 202 (`RestoreStarted`) once its
+ * usual countdown while players are on) or `start` (start it after): a job, which also needs `services.control` on the
+ * server (else 403), answered 202 (`RestoreStarted`) once its
  * checks pass (a factorio save's header among them, before anything stops), its steps then `restoreStep` notices.
  * Every attempt is audited.
  */

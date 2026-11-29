@@ -1,6 +1,7 @@
 // The actions on a server, audited as the user. `restoreRoutes`, with systemd whenever a server has a restore source
 // (a folder and the restore script, or an Agent), registered by `webApi` before the online check: `POST
-// /api/servers/:id/restore` (400 for a bad body; with `stop` or `start` a job, 202 with its steps; else the restore's
+// /api/servers/:id/restore` (400 for a bad body; with `stop` or `start` a job, which also needs `services.control` on
+// the server (403 naming it: it stops or starts the linked service), 202 with its steps; else the restore's
 // output), `Restores`' 404/409, 502 with the script's (or the Agent's) error; `GET …/saves/:name/info`, a factorio
 // save's header from its Agent (`Restores.info`), 404/409 likewise, 502 with the Agent's refusal. `actionsRoutes`,
 // registered last but the event stream: the online check (`POST /api/servers/:id/*`: the body read first, 404 unknown,
@@ -13,6 +14,7 @@ import type { Context, Hono } from 'hono';
 import type { CommandOutput, RestoreStarted, SaveInfoAnswer } from '../api.ts';
 import { RestoreRefused, type RestoreOptions, type Restores } from '../backups/restore.ts';
 import { LIMITS } from '../protocol.ts';
+import { can } from '../users/permissions.ts';
 import { CommandRefused, mcText } from '../servers/servers.ts';
 import { actor, jsonBody } from './request.ts';
 import type { Env, WebDeps } from './web.ts';
@@ -36,6 +38,9 @@ export function restoreRoutes(app: Hono<Env>, { restores }: { restores: Restores
     if (typeof req === 'string') return c.text(req, 400);
     const { name, ...opts } = req;
     const user = c.get('user');
+    const id = c.req.param('id');
+    // A job stops or starts the server's linked service: that is `services.control` on it, beyond `servers.restore`.
+    if ((opts.stop || opts.start) && !can(user.grants, 'services.control', id)) return c.text(`Needs services.control on ${id}`, 403);
     try {
       if (opts.stop || opts.start) return c.json({ steps: await restores.job(c.req.param('id'), name, actor(user), user.username, opts) } satisfies RestoreStarted, 202);
       const output = await restores.restore(c.req.param('id'), name, actor(user), opts);

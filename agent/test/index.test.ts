@@ -1,7 +1,7 @@
 // `src/index.ts` as a child process, with a temp config, a fake `systemctl` first on `PATH`, the fake hub and fake
 // RCON: both connections, the saves pushed, `started`, a `serviceAct` restart as `restart --no-block --
-// factorio.service` with `stopping` first, `agent.log` written, then `bye` on SIGTERM and exit 0; `restore`, `update`
-// and `settingsSet` refused ("a deploy is running (…)") while `list-units` shows a deploy unit activating, active,
+// factorio.service` with `stopping` first, `agent.log` written, then `bye` on SIGTERM and exit 0; `restore`, `update`,
+// `settingsSet` and `saveUploadStart` refused ("a deploy is running (…)") while `list-units` shows a deploy unit activating, active,
 // reloading or deactivating, not once it failed; a `deploy` of its own release (`agent-v0.0.0`) refused, and one while
 // a save upload is open ("a save is being uploaded"), then one as
 // `list-units` and `start --no-block -- orrery-agent-deploy@agent-v1.2.5.service`, and a `deploy-status.json` left at
@@ -106,7 +106,7 @@ test('deploy: starts its own deploy unit (the reply means started), and reports 
   assert.deepEqual(agent.invalid, []);
 });
 
-test('restore and update are refused while a deploy unit of the agent runs (its restart would cut them short); not once it ended', async (t) => {
+test('restore, update, a settings save and an upload are refused while a deploy unit of the agent runs (its restart would cut them short); not once it ended', async (t) => {
   const rcon = await fakeRcon(status);
   const hub = await fakeHub();
   t.after(async () => {
@@ -135,6 +135,8 @@ test('restore and update are refused while a deploy unit of the agent runs (its 
     assert.deepEqual(await ask({ type: 'restore', id: `r-${active}`, name: 'world.zip' }), { type: 'reply', id: `r-${active}`, ok: false, error });
     assert.deepEqual(await ask(update(`u-${active}`)), { type: 'reply', id: `u-${active}`, ok: false, error });
     assert.deepEqual(await ask(settingsSet(`s-${active}`)), { type: 'reply', id: `s-${active}`, ok: false, error });
+    const upload = { type: 'saveUploadStart', id: `up-${active}`, upload: 'd'.repeat(32), name: 'w.zip', size: 10, sha256: 'f'.repeat(64) };
+    assert.deepEqual(await ask(upload), { type: 'reply', id: `up-${active}`, ok: false, error });
   }
 
   // Ended (failed): no longer the reason. The restore meets the running server, the update a Host with no release.

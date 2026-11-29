@@ -20,7 +20,7 @@ export const BLOCKED_BY: Readonly<Record<Op, readonly Op[]>> = {
   update: ['settings', 'deploy'],
   settings: ['update', 'deploy'],
   restore: ['update', 'settings', 'deploy'],
-  upload: ['update'],
+  upload: ['update', 'settings', 'deploy'], // as the hub's row has it
   deploy: ['update', 'settings', 'restore', 'upload'],
 };
 

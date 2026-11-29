@@ -228,7 +228,8 @@ Agent gets the deploy text), deployed from the Host page in that order; the frie
 production: a kick and a ban of a player who is online (what they see, and that the save isn't flagged), and the first
 Discord notice.
 
-Then, in order: New world (stage B above), then off-site save copies (`docs/notes/factorio-save-copies.md`, to
+Before New world, its near-cap files were split (slate #404) and every operation waits for a save upload (#400), in
+`hub-v2.27.1`; one per-server operation lock (#402) comes first. Then, in order: New world (stage B above), then off-site save copies (`docs/notes/factorio-save-copies.md`, to
 redesign against the transfer save uploads use).
 
 ## Off-host copies — released (`hub-v2.26.0`), not installed
@@ -259,7 +260,7 @@ The hub's `GET /api/public/status` answers only the servers listed in `integrati
 page boots alone from the dashboard's build (no shell, no session), served on its own Caddy site that proxies nothing else. Hub + web + Caddy and
 a DNS record, no Agent or mod change. Cut 2026-11-05 as `hub-v2.21.0`, then `web-v0.20.0`.
 
-## The App: orrery on Android — released (`hub-v2.27.0`, `android-v0.1.0`, `android-v0.1.1`), smokes pending
+## The App: orrery on Android — released (`hub-v2.27.0`, `android-v0.1.0` to `android-v0.1.2`), smokes pending
 
 Notes: `docs/notes/android-app.md` · Decision: `docs/adr/0006-android-app.md`.
 
@@ -267,7 +268,7 @@ Notes: `docs/notes/android-app.md` · Decision: `docs/adr/0006-android-app.md`.
 |---|---|---|
 | Hub | `agentAlerts` moved to `agents/alert-hold.ts`; bearer sessions and `POST /api/app/session`; `app_devices`, push selection and the FCM sender (`integrations.web.push`, `FCM_SERVICE_ACCOUNT`); the API contract sample | released in `hub-v2.27.0` |
 | `android/` | the part, its CI job and signed-APK release; the models, client, token store and Login; Overview, a server's page and Services, live; Settings and push | merged (PRs #241, #243–#245) |
-| Release | `hub-v2.27.0`, `android-v0.1.0`; `android-v0.1.1` (FCM's token through `getToken`, Armil's colours); Armil's own faces next (PR #249); Firebase's key on the host and the manual smokes | slate #104 |
+| Release | `hub-v2.27.0`, `android-v0.1.0`; `android-v0.1.1` (FCM's token through `getToken`, Armil's colours); `android-v0.1.2` (Armil's own faces); Firebase's key on the host and the manual smokes | slate #104 |
 
  A native Android app (Kotlin, Jetpack Compose): the servers, services, checks and
 Hosts at a glance; start, stop and restart; a server's restart and backup; and push notifications for problems and

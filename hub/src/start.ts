@@ -160,7 +160,7 @@ export async function startHub(config: Config, deps: HubDeps): Promise<HubHandle
   const dbCopies = join(dirname(config.dbPath), 'db-backups');
   const deploys = startDeploys(config, deps, { hub, db, restarts, agents, restores, updating, gameSettings, dbCopies, late });
   const { uploads, library, packs } = buildPacks(config, deps, { hub, db, services, restarts, restores, deploys, agents, port, late });
-  const saveUploads = buildSaveUploads({ hub, agents, uploads, agentOf, updating, gameSettings, restores, deploys });
+  const saveUploads = buildSaveUploads({ hub, agents, uploads, agentOf, updating, gameSettings, restores, deploys, late });
   const roles = web && new Roles(db.users, (entry) => db.audit(entry));
   const users = roles && new Users(db.users, roles, (entry) => db.audit(entry), { knownServer: (id) => config.servers.some((s) => s.id === id) });
   const frontend = discord ? await deps.startFrontend(hub, stats, restarts, links, discord, users || undefined) : undefined;

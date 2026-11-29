@@ -1,5 +1,5 @@
 // An Agent's deploy, for `Deploys`: refused (`DeployRefused`, 409) for an Agent that isn't connected or with a game
-// update, a restore, a save of its game settings (`settingsSaving`, `GameSettings.busy`) or a countdown on its server,
+// update, a restore, a save of its game settings (`settingsSaving`, `GameSettings.busy`), a save upload (`uploading`) or a countdown on its server,
 // and for an Agent whose hello names a release below `AGENT_FLOOR` (`beforeAgentFloor`: it can't deploy itself; the
 // refusal names the setup re-run at the floor, with no row). An Agent deploys itself: its `deploy` request
 // (`Agents.request`; the reply means its deploy unit started, and a refusal or no answer is the error, the row
@@ -42,6 +42,7 @@ export async function deployAgent(c: DeployCtx, release: Release, agentId: strin
   if (updating) throw new DeployRefused(409, `A ${updating} is running on ${name}: deploy the Agent once it is done.`);
   if (c.d.restoring(agent.server)) throw new DeployRefused(409, `A restore is running on ${name}: deploy the Agent once it is done.`);
   if (c.d.settingsSaving?.(agent.server)) throw new DeployRefused(409, `A save of ${name}'s game settings is under way: deploy the Agent once it is done.`);
+  if (c.d.uploading?.(agent.server)) throw new DeployRefused(409, `A save upload is running on ${name}: deploy the Agent once it is done.`);
   if (c.d.restarts.pending(agent.server)) throw new DeployRefused(409, `A countdown is running on ${name}: cancel it first.`);
   // A release from before the Agent's deploys refuses `deploy`: say what works instead of failing a row.
   if (beforeAgentFloor(from)) {

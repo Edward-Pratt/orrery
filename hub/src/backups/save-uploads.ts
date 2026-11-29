@@ -11,7 +11,7 @@
 // its offset, each awaited (60 s) before the next, then `saveUploadEnd` (5 min) for the stored name; `saveUpload`
 // notices (stream only) for `sending` (at most once a second), `storing`, then `done` or `failed`, a failure sending
 // `saveUploadCancel`; audited (`save upload`: the file and size, then the stored name or why it failed); the hub's
-// copy removed at the end whatever happens. `busy(id)`. Hub core.
+// copy removed at the end whatever happens. `busy(id?)` (no id: to any server), which deploys, restores, game updates and game settings saves wait for. Hub core.
 import { open, unlink } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { AgentRefused, beforeAgentRelease, type Agents } from '../agents/agents.ts';
@@ -57,9 +57,9 @@ export class SaveUploads {
     return this.#agentOf.has(serverId);
   }
 
-  /** Whether an upload is being sent to a server now. */
-  busy(serverId: string): boolean {
-    return this.#running.has(serverId);
+  /** Whether an upload is being sent to a server now (undefined: to any). */
+  busy(serverId?: string): boolean {
+    return serverId === undefined ? this.#running.size > 0 : this.#running.has(serverId);
   }
 
   /**

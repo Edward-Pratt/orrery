@@ -231,13 +231,14 @@ Discord notice.
 Then, in order: New world (stage B above), then off-site save copies (`docs/notes/factorio-save-copies.md`, to
 redesign against the transfer save uploads use).
 
-## Off-host copies — built (2026-11-28), not released
+## Off-host copies — released (`hub-v2.26.0`), not installed
 
 Notes: `docs/notes/offhost-copies.md` (slate #190). Every hour the hub host copies its Backups, its database copies and
 `config.json` with restic to the copy target, an append-only rest-server on the owner's machine in the tailnet; the
 copy target prunes and checks them itself. The hub reads the job's status file, says in Discord's alerts channel when
 copies fail or are late, and shows the last copy in `/backup status`, the daily summary and a server's detail. A hub
 minor plus by-hand installs on both machines; the restore proof is a manual smoke. Factorio Saves come with #108.
+Shipped in `hub-v2.26.0`; the by-hand installs ("By hand, the owner" in the note) and the restore smoke are still to do.
 
 ## Create: Astral: Fabric 1.18.2 packs and the Fabric Mod — released (`hub-v2.26.0`, `mod-v1.6.0`), not deployed
 
@@ -258,15 +259,15 @@ The hub's `GET /api/public/status` answers only the servers listed in `integrati
 page boots alone from the dashboard's build (no shell, no session), served on its own Caddy site that proxies nothing else. Hub + web + Caddy and
 a DNS record, no Agent or mod change. Cut 2026-11-05 as `hub-v2.21.0`, then `web-v0.20.0`.
 
-## The App: orrery on Android — built (2026-11-28), not released
+## The App: orrery on Android — released (`hub-v2.27.0`, `android-v0.1.0`, `android-v0.1.1`), smokes pending
 
 Notes: `docs/notes/android-app.md` · Decision: `docs/adr/0006-android-app.md`.
 
 | Part | What | State |
 |---|---|---|
-| Hub | `agentAlerts` moved to `agents/alert-hold.ts`; bearer sessions and `POST /api/app/session`; `app_devices`, push selection and the FCM sender (`integrations.web.push`, `FCM_SERVICE_ACCOUNT`); the API contract sample | merged (PRs #237–#240), not released |
+| Hub | `agentAlerts` moved to `agents/alert-hold.ts`; bearer sessions and `POST /api/app/session`; `app_devices`, push selection and the FCM sender (`integrations.web.push`, `FCM_SERVICE_ACCOUNT`); the API contract sample | released in `hub-v2.27.0` |
 | `android/` | the part, its CI job and signed-APK release; the models, client, token store and Login; Overview, a server's page and Services, live; Settings and push | merged (PRs #241, #243–#245) |
-| Release | the hub minor, Firebase's key on the host, `android-v0.1.0`, the manual smokes | slate #104 |
+| Release | `hub-v2.27.0`, `android-v0.1.0`; `android-v0.1.1` (FCM's token through `getToken`, Armil's colours); Armil's own faces next (PR #249); Firebase's key on the host and the manual smokes | slate #104 |
 
  A native Android app (Kotlin, Jetpack Compose): the servers, services, checks and
 Hosts at a glance; start, stop and restart; a server's restart and backup; and push notifications for problems and

@@ -55,6 +55,8 @@ export type DeploysDeps = {
   updating: (serverId?: string) => string | null;
   /** Whether a save of a server's game settings is under way (`GameSettings.busy`): its Agent's deploy would cut it short. */
   settingsSaving?: (serverId: string) => boolean;
+  /** Whether a save is being uploaded to a server (undefined: to any): a hub deploy or its Agent's would cut it short. */
+  uploading?: (serverId?: string) => boolean;
   /** Whether a library add runs (a hub deploy's restart would lose it). */
   libraryAdding: () => boolean;
   /** Whether a New server install runs (likewise). */
@@ -243,6 +245,7 @@ export class Deploys {
     if (updating) throw new DeployRefused(409, `A ${updating} is running: deploy the hub once it is done.`);
     if (part === 'hub' && this.#d.libraryAdding()) throw new DeployRefused(409, 'A library add is running: deploy the hub once it is done.');
     if (part === 'hub' && this.#d.installing()) throw new DeployRefused(409, 'A New server install is running: deploy the hub once it is done.');
+    if (part === 'hub' && this.#d.uploading?.()) throw new DeployRefused(409, 'A save upload is running: deploy the hub once it is done.');
     const onServer = server ? this.#d.updating(server.id) : null;
     if (server && onServer) throw new DeployRefused(409, `A ${onServer} is running on ${server.name}: deploy the Mod once it is done.`);
     if (part !== 'mod' && newestFirst(release, { tag: FLOOR[part], publishedAt: 0, assets: [] }) > 0) {

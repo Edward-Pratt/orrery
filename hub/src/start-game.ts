@@ -4,7 +4,8 @@
 // listened to) before the first await, so before any Agent can connect, and `GameSettings` beside it (its `updating`,
 // restores and deploys the same; its `busy` given to `Restores` (through its `updating`), `GameUpdates` and `Deploys`
 // as `settingsSaving`). Synchronous, so nothing between them awaits. Each sets its part in `Late` before starting it;
-// deploys and game settings are read from `Late` when called. `buildSaveUploads`: `SaveUploads`, with agents and uploads.
+// deploys and game settings are read from `Late` when called. `buildSaveUploads`: `SaveUploads`, with agents and uploads,
+// set in `Late`: its `busy` is the `uploading` of `GameUpdates`, `GameSettings`, `Restores` and `Deploys`.
 
 import type { Agents } from './agents/agents.ts';
 import type { Config } from './config.ts';
@@ -56,6 +57,7 @@ export function startGame(config: Config, deps: HubDeps, { hub, db, agents, serv
         restoring: (id) => restores?.busy(id) ?? false,
         deploying: (agentId) => (late.deploys?.busy() ? 'hub' : late.deploys?.agentBusy(agentId) ? 'agent' : null),
         settingsSaving: (id): boolean => late.gameSettings?.busy(id) ?? false,
+        uploading: (id) => late.saveUploads?.busy(id) ?? false,
       },
       deps.gameUpdates,
     );
@@ -78,6 +80,7 @@ export function startGame(config: Config, deps: HubDeps, { hub, db, agents, serv
       updating,
       restoring: (id) => restores?.busy(id) ?? false,
       deploying: (agentId) => (late.deploys?.busy() ? 'hub' : late.deploys?.agentBusy(agentId) ? 'agent' : null),
+      uploading: (id) => late.saveUploads?.busy(id) ?? false,
     });
   late.gameSettings = gameSettings;
   gameSettings?.start();
@@ -93,12 +96,14 @@ type SaveUploadsParts = {
   gameSettings: GameSettings | undefined;
   restores: Restores | undefined;
   deploys: Deploys | undefined;
+  late: Late;
 };
 
-/** Builds `SaveUploads` with agents and uploads; undefined otherwise. */
-export function buildSaveUploads({ hub, agents, uploads, agentOf, updating, gameSettings, restores, deploys }: SaveUploadsParts) {
-  // Saves uploaded from the dashboard, sent to an Agent's server: not while it updates, restores, saves its game settings or deploys its Agent.
-  return (
+/** Builds `SaveUploads` with agents and uploads, set in `Late`; undefined otherwise. */
+export function buildSaveUploads({ hub, agents, uploads, agentOf, updating, gameSettings, restores, deploys, late }: SaveUploadsParts) {
+  // Saves uploaded from the dashboard, sent to an Agent's server: not while it updates, restores, saves its game settings,
+  // or the hub or its Agent deploys.
+  const saveUploads =
     agents &&
     uploads &&
     new SaveUploads({
@@ -110,9 +115,11 @@ export function buildSaveUploads({ hub, agents, uploads, agentOf, updating, game
         if (kind) return `a ${kind} is running`;
         if (gameSettings?.busy(id)) return 'a game settings save is running';
         if (restores?.busy(id)) return 'a restore is running';
+        if (deploys?.busy()) return 'a hub deploy is running';
         if (agentOf.has(id) && deploys?.agentBusy(agentOf.get(id)!)) return "the server's Agent is being deployed";
         return null;
       },
-    })
-  );
+    });
+  late.saveUploads = saveUploads || undefined;
+  return saveUploads;
 }

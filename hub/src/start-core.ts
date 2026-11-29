@@ -12,6 +12,7 @@ import type { GameSettings } from './servers/game-settings.ts';
 import type { GameUpdates } from './updates/game-updates.ts';
 import type { Library } from './packs/library.ts';
 import type { Packs } from './packs/packs.ts';
+import type { SaveUploads } from './backups/save-uploads.ts';
 import type { Services } from './services/services.ts';
 import { Db } from './stats/db.ts';
 import { LagMonitor } from './servers/lag.ts';
@@ -31,6 +32,7 @@ export type Late = {
   gameUpdates?: GameUpdates;
   gameSettings?: GameSettings;
   library?: Library;
+  saveUploads?: SaveUploads;
 };
 
 /** The kind of update running on a server (or any), or null. */

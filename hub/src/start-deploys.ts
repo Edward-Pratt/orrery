@@ -48,6 +48,7 @@ export function startDeploys(config: Config, deps: HubDeps, { hub, db, restarts,
         settingsSaving: (id): boolean => gameSettings?.busy(id) ?? false,
         libraryAdding: () => late.library?.busy() ?? false,
         installing: () => late.packs?.installRunning() ?? false,
+        uploading: (id) => late.saveUploads?.busy(id) ?? false,
         mcOf: (id) => {
           const libraryId = db.pack(id)?.libraryId;
           return libraryId ? db.library().find((e) => e.id === libraryId)?.mc : undefined;

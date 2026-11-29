@@ -56,6 +56,8 @@ export type GameUpdatesDeps = {
   deploying: (agentId: string) => 'hub' | 'agent' | null;
   /** Whether a save of a server's game settings is under way (`GameSettings.busy`): an update waits for it. */
   settingsSaving?: (serverId: string) => boolean;
+  /** Whether a save is being uploaded to a server (`SaveUploads.busy`): an update's restart would cut it short. */
+  uploading?: (serverId: string) => boolean;
 };
 
 /**

@@ -6,7 +6,7 @@
 // (`jobOf`) and why an update can't start now (`blockedReason`, `GameState.blocked`: an update running, its Agent not
 // connected or not reported yet (an Agent on a release below `AGENT_FLOOR` never reports: it has no game updates, and
 // the reason names the setup re-run), a restore on it, a save of its game settings (`settingsSaving`,
-// `GameSettings.busy`), a hub deploy or its Agent's own (until its `deployResult`), a countdown). Hub core.
+// `GameSettings.busy`), a save upload (`uploading`), a hub deploy or its Agent's own (until its `deployResult`), a countdown). Hub core.
 
 import { AGENT_FLOOR, beforeAgentFloor } from '../agents/agents.ts';
 import type { FactorioMod } from '../types.ts';
@@ -66,6 +66,7 @@ export function blockedReason(c: GameCtx, serverId: string, starting = false): s
   }
   if (c.d.restoring(serverId)) return `A restore is running on ${name}.`;
   if (c.d.settingsSaving?.(serverId)) return `A save of ${name}'s game settings is under way.`;
+  if (c.d.uploading?.(serverId)) return `A save upload is running on ${name}.`;
   const deploy = c.d.deploying(c.agentOf.get(serverId)!);
   if (deploy === 'hub') return 'A hub deploy is running.';
   if (deploy === 'agent') return `${name}'s Agent is being deployed.`;

@@ -79,6 +79,8 @@ export function agentRestore(agents: Pick<Agents, 'request'>, agentId: string, l
 export type RestoreChecks = {
   deploying?: (serverId: string) => 'hub' | 'agent' | null;
   updating?: (serverId: string) => string | null;
+  /** Whether a save is being uploaded to the server (`SaveUploads.busy`): the Agent writes its saves folder then. */
+  uploading?: (serverId: string) => boolean;
   restored?: (serverId: string) => void;
 };
 
@@ -106,7 +108,7 @@ export class Restores {
   /** `sources`: each server that can be restored, by id. */
   constructor(hub: Pick<ServerHub, 'get' | 'audit'>, services: Pick<Services, 'ofServer'>, sources: Map<string, RestoreSource>, o: RestoreChecks = {}) {
     this.#hub = hub;
-    this.#o = { deploying: () => null, updating: () => null, restored: () => {}, ...o };
+    this.#o = { deploying: () => null, updating: () => null, uploading: () => false, restored: () => {}, ...o };
     this.#services = services;
     this.#sources = sources;
   }
@@ -151,6 +153,7 @@ export class Restores {
     if (!(await source.list()).some((b) => b.name === name)) throw new RestoreRefused(404, `No backup ${name}.`);
     const updating = this.#o.updating(serverId);
     if (updating) throw new RestoreRefused(409, `A ${updating} is running on ${serverName}: restore once it is done.`);
+    if (this.#o.uploading(serverId)) throw new RestoreRefused(409, `A save upload is running on ${serverName}: restore once it is done.`);
     if (service.state !== 'inactive' && service.state !== 'failed') {
       throw new RestoreRefused(409, `${service.unit} is ${service.state ?? 'not read yet'}: stop it first.`);
     }

@@ -64,6 +64,7 @@ export function buildRestores(config: Config, deps: HubDeps, { hub, services, ag
         deploying: (id) => (late.deploys?.busy() ? 'hub' : agentOf.has(id) && late.deploys?.agentBusy(agentOf.get(id)!) ? 'agent' : null),
         // A game settings save too: the Agent writes the config folder then.
         updating: (id): string | null => updating(id) ?? (late.gameSettings?.busy(id) ? 'game settings save' : null),
+        uploading: (id) => late.saveUploads?.busy(id) ?? false,
         restored: (id) => late.packs?.restored(id),
       })
     : undefined;

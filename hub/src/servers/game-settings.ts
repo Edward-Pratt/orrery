@@ -5,7 +5,7 @@
 // (`GameSettingsState`: the report and `blocked`: an Agent below `SETTINGS_FLOOR` (`agent-v1.2.0`, through
 // `beforeAgentRelease`; the dev loop's `agent-v0.0.0` is not) with the deploy text "This server's Agent runs
 // <version>, which can't change game settings. Deploy agent-v1.2.0 or later from the Host page (Releases).", the
-// Agent not connected, no report yet, a save under way, a game update, a restore, a hub deploy or its Agent's own, a
+// Agent not connected, no report yet, a save under way, a game update, a restore, a save upload, a hub deploy or its Agent's own, a
 // countdown, the unit activating, deactivating or reloading); `set(id, body, by, byName)`: `settingsRequest` checks
 // the body by `GAME_SETTINGS`' rules (400, the reason naming the field, never a value), then verification off needs a
 // password (one sent, or the report's `game_password_set` with none sent: else 400 "Without the account check a game
@@ -59,6 +59,8 @@ export type GameSettingsDeps = {
   restoring: (serverId: string) => boolean;
   /** What deploy runs that a save must not race (`agentId`: the server's Agent): a hub deploy, or the Agent's own. */
   deploying: (agentId: string) => 'hub' | 'agent' | null;
+  /** Whether a save is being uploaded to a server (`SaveUploads.busy`). */
+  uploading?: (serverId: string) => boolean;
 };
 
 /** What a server reports before its Agent's first `settings`. */
@@ -208,6 +210,7 @@ export class GameSettings {
     const update = this.#d.updating(serverId);
     if (update) return `A ${update} is running on ${name}.`;
     if (this.#d.restoring(serverId)) return `A restore is running on ${name}.`;
+    if (this.#d.uploading?.(serverId)) return `A save upload is running on ${name}.`;
     const deploy = this.#d.deploying(agentId);
     if (deploy === 'hub') return 'A hub deploy is running.';
     if (deploy === 'agent') return `${name}'s Agent is being deployed.`;

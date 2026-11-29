@@ -1,6 +1,8 @@
 // The actions on a server, audited as the user. `restoreRoutes`, with systemd whenever a server has a restore source
 // (a folder and the restore script, or an Agent), registered by `webApi` before the online check: `POST
-// /api/servers/:id/restore`, `Restores`' 404/409, 502 with the script's (or the Agent's) error. `actionsRoutes`,
+// /api/servers/:id/restore` (400 for a bad body; with `stop` or `start` a job, 202 with its steps; else the restore's
+// output), `Restores`' 404/409, 502 with the script's (or the Agent's) error; `GET …/saves/:name/info`, a factorio
+// save's header from its Agent (`Restores.info`), 404/409 likewise, 502 with the Agent's refusal. `actionsRoutes`,
 // registered last but the event stream: the online check (`POST /api/servers/:id/*`: the body read first, 404 unknown,
 // 409 offline), then `POST /api/servers/:id/chat` (a user with a Discord id that linked, named by their name in that
 // server's game, `Stats.linkedPlayer`), `/command` (400 with why for a factorio server's over 256 characters,
@@ -8,23 +10,47 @@
 // server's save): 404 unknown, 409 offline, 400 bad input, 502 if the server doesn't answer.
 
 import type { Context, Hono } from 'hono';
-import type { CommandOutput } from '../api.ts';
-import { RestoreRefused, type Restores } from '../backups/restore.ts';
+import type { CommandOutput, RestoreStarted, SaveInfoAnswer } from '../api.ts';
+import { RestoreRefused, type RestoreOptions, type Restores } from '../backups/restore.ts';
+import { LIMITS } from '../protocol.ts';
 import { CommandRefused, mcText } from '../servers/servers.ts';
 import { actor, jsonBody } from './request.ts';
 import type { Env, WebDeps } from './web.ts';
 
-/** Registers a server's restore on `app`; before the online check, as it needs the server down. */
+/** A restore's body, checked: the name, and the options (`RestoreRequest`); a string says what is wrong. */
+function restoreBody(body: Record<string, unknown>): ({ name: string } & RestoreOptions) | string {
+  const { name, stop, start, dropMods } = body;
+  if (typeof name !== 'string') return 'Give a backup name';
+  if ((stop !== undefined && typeof stop !== 'boolean') || (start !== undefined && typeof start !== 'boolean')) return 'stop and start are true or false';
+  if (dropMods !== undefined) {
+    const ok = Array.isArray(dropMods) && dropMods.length <= LIMITS.mods && dropMods.every((m) => typeof m === 'string' && m.length > 0 && m.length <= LIMITS.text);
+    if (!ok) return `dropMods is a list of at most ${LIMITS.mods} mod names`;
+  }
+  return { name, stop: stop as boolean | undefined, start: start as boolean | undefined, dropMods: dropMods as string[] | undefined };
+}
+
+/** Registers a server's restore and a save's header on `app`; before the online check, as a restore needs the server down. */
 export function restoreRoutes(app: Hono<Env>, { restores }: { restores: Restores }): void {
   app.post('/servers/:id/restore', async (c) => {
-    const name = (await jsonBody(c.req)).name;
-    if (typeof name !== 'string') return c.text('Give a backup name', 400);
+    const req = restoreBody(await jsonBody(c.req));
+    if (typeof req === 'string') return c.text(req, 400);
+    const { name, ...opts } = req;
+    const user = c.get('user');
     try {
-      const output = await restores.restore(c.req.param('id'), name, actor(c.get('user')));
+      if (opts.stop || opts.start) return c.json({ steps: await restores.job(c.req.param('id'), name, actor(user), user.username, opts) } satisfies RestoreStarted, 202);
+      const output = await restores.restore(c.req.param('id'), name, actor(user), opts);
       return c.json({ output: output.split('\n').filter((line) => line !== '') } satisfies CommandOutput);
     } catch (err) {
       if (err instanceof RestoreRefused) return c.text(err.message, err.status);
       return c.text(`The restore failed: ${(err as Error).message}`, 502);
+    }
+  });
+  app.get('/servers/:id/saves/:name/info', async (c) => {
+    try {
+      return c.json((await restores.info(c.req.param('id'), c.req.param('name'))) satisfies SaveInfoAnswer);
+    } catch (err) {
+      if (err instanceof RestoreRefused) return c.text(err.message, err.status);
+      return c.text(`The save can't be read: ${(err as Error).message}`, 502);
     }
   });
 }

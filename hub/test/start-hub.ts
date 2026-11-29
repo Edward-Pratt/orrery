@@ -168,10 +168,10 @@ export function agentConfig(t: TestContext, integrations: Config['integrations']
   return cfg;
 }
 
-/** An Agent (`agentHello`) and its game connection (`hello`) on the Agent port, both welcomed. */
-export async function agentOnline(port: number) {
+/** An Agent (`agentHello`, of release `agentVersion`) and its game connection (`hello`) on the Agent port, both welcomed. */
+export async function agentOnline(port: number, agentVersion = 'agent-v1.0.0') {
   const agent = fakeMod(port);
-  agent.send({ type: 'agentHello', protocol: 1, agentId: 'vm', token: AGENT_TOKEN, agentVersion: 'agent-v1.0.0' });
+  agent.send({ type: 'agentHello', protocol: 1, agentId: 'vm', token: AGENT_TOKEN, agentVersion });
   assert.deepEqual(await agent.next(), { type: 'welcome' });
   const game = fakeMod(port);
   game.send({ type: 'hello', protocol: 1, serverId: 'space', token: AGENT_TOKEN, modVersion: '0.1.0' });
@@ -207,7 +207,7 @@ export async function eventually(cond: () => Promise<boolean>) {
  * (to hand out its ServerHub, Stats and RestartScheduler), with the Agent and its game connection up and `players`
  * online. No restore script: only the Agent can restore.
  */
-export async function agentServicesHub(t: TestContext, players: string[]) {
+export async function agentServicesHub(t: TestContext, players: string[], agentVersion?: string) {
   const cfg = agentConfig(t, { web: WEB, systemd: [...UNITS, FACTORIO_UNIT], discord: DISCORD });
   delete cfg.healthcheckUrl;
   cfg.servers.find((s) => s.id === 'space')!.service = 'factorio';
@@ -220,12 +220,13 @@ export async function agentServicesHub(t: TestContext, players: string[]) {
     },
     get: () => assert.fail('nothing to request'),
     run: systemd.run,
+    restoreTimes: { pollMs: 10 },
   });
   t.after(() => handle.close());
   const app = handle.web!.app;
   const cookie = await loginCookie(handle.web!);
   const get = async <T>(path: string) => (await app.request(path, { headers: { cookie } })).json() as Promise<T>;
-  const { agent, game } = await agentOnline(await handle.agentPort!);
+  const { agent, game } = await agentOnline(await handle.agentPort!, agentVersion);
   const agentGot = recorded(agent);
   const gameGot = recorded(game);
   game.send({ type: 'heartbeat', tps: 60, players });

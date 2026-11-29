@@ -5,7 +5,8 @@
 // servers.console on gtnh"). Then the default deny: a request other than GET or HEAD that no rule passed is 403, so a
 // write added later is refused until it has a rule here. GET and HEAD (Hono routes HEAD as GET) need only the session,
 // but for the reads a rule names: a server's log files (player IPs), a factorio server's game settings (its game
-// password), its mods zip (made with the owner's factorio.com account) and the audit log. A scoped permission is
+// password), its mods zip (made with the owner's factorio.com account), a save's header (`servers.restore`: the restore's
+// confirm) and the audit log. A scoped permission is
 // checked on the route's `:id` server; a service's on the server it is linked to (`Services.serverOf`), an unlinked
 // one needing an unscoped grant. The dashboard hiding a button is never the check: this is.
 
@@ -31,6 +32,7 @@ export const RULES: readonly Rule[] = [
   ['POST', `${S}/command`, server('servers.console')],
   ...(['restart', 'restart/cancel', 'backup', 'saves'] as const).map((a): Rule => ['POST', `${S}/${a}`, server('servers.control')]),
   ['POST', `${S}/restore`, server('servers.restore')],
+  ['GET', `${S}/saves/:name/info`, server('servers.restore')],
   ['GET', `${S}/logs`, server('servers.logs')],
   ['GET', `${S}/logs/:name`, server('servers.logs')],
   ...(['compare', 'adopt', 'update', 'update/cancel', 'extras', 'edits', 'edits/preview'] as const).map((a): Rule => ['POST', `${S}/pack/${a}`, PACK]),

@@ -29,6 +29,7 @@ import { startNodeCheck, type NodeFetch } from './agents/node-check.ts';
 import type { Fetch } from './packs/library.ts';
 import type { PacksOptions } from './packs/packs.ts';
 import type { RunRestore } from './backups/restore.ts';
+import type { JobDeps } from './backups/restore-job.ts';
 import { Services, type Run } from './services/services.ts';
 import type { Config, DiscordConfig } from './config.ts';
 import { everyDay } from './daily.ts';
@@ -71,6 +72,8 @@ export type HubDeps = {
   run?: Run;
   /** Runs the restore script; without it (or systemd) the dashboard can't restore a server folder's backups. */
   restore?: RunRestore;
+  /** Shorter restore job timings (the stop's and the countdown's waits, the poll), for tests. */
+  restoreTimes?: Partial<JobDeps['o']>;
   /** GitHub's releases; needed only with the GitHub integration (which also needs `run`). */
   github?: GitHub;
   /** Shorter deploy timings, for tests. */

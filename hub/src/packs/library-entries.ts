@@ -137,7 +137,8 @@ export function startPack(c: LibraryCtx, body: unknown, by: string, byName: stri
   } else if (typeof b.upload === 'string' && c.d.uploads.get(b.upload)) from = { upload: b.upload };
   else throw new LibraryRefused(400, 'Give a pack URL, or upload the zip again.');
   if (c.add) throw new LibraryRefused(409, `${c.add.name} ${c.add.version} is being added: one add at a time.`);
-  if (c.d.installRunning()) throw new LibraryRefused(409, 'A New server install is running: add once it is done.');
+  const busy = c.d.ops.blocked('libraryAdd');
+  if (busy) throw new LibraryRefused(409, busy);
   if ('upload' in from) {
     // An upload's sha256 is known now: a duplicate is refused before the upload is used up.
     const known = duplicate(c, fields, c.d.uploads.get(from.upload)!.sha256);
@@ -145,6 +146,7 @@ export function startPack(c: LibraryCtx, body: unknown, by: string, byName: stri
   }
   const upload = 'upload' in from ? c.d.uploads.take(from.upload)! : undefined;
   const source = 'url' in from ? from.url : upload!.fileName;
+  const hold = c.d.ops.take('libraryAdd', undefined, (why) => new LibraryRefused(409, why)); // checked above, in this step
   const add: Add = {
     add: c.next++,
     kind: 'pack',
@@ -158,6 +160,7 @@ export function startPack(c: LibraryCtx, body: unknown, by: string, byName: stri
     abort: new AbortController(),
     cancelled: false,
     storing: false,
+    hold,
   };
   c.add = add;
   c.d.hub.audit(by, 'library add', 'library', `${add.name} ${add.version} from ${source}`);

@@ -5,13 +5,13 @@
 // (`GameSettingsState`: the report and `blocked`: an Agent below `SETTINGS_FLOOR` (`agent-v1.2.0`, through
 // `beforeAgentRelease`; the dev loop's `agent-v0.0.0` is not) with the deploy text "This server's Agent runs
 // <version>, which can't change game settings. Deploy agent-v1.2.0 or later from the Host page (Releases).", the
-// Agent not connected, no report yet, a save under way, a game update, a restore, a save upload, a hub deploy or its Agent's own, a
-// countdown, the unit activating, deactivating or reloading); `set(id, body, by, byName)`: `settingsRequest` checks
+// Agent not connected, no report yet, a hold its row of `Operations` names (a save under way, a game update, a
+// restore, a save upload, a hub deploy or its Agent's own), a countdown, the unit activating, deactivating or reloading); `set(id, body, by, byName)`: `settingsRequest` checks
 // the body by `GAME_SETTINGS`' rules (400, the reason naming the field, never a value), then verification off needs a
 // password (one sent, or the report's `game_password_set` with none sent: else 400 "Without the account check a game
 // password is needed.") and a name that changes at most `GAME_SETTINGS.nameBytes` (50) UTF-8 bytes (400 naming the
-// name; one the report already has is kept), 409 while `blocked`, then `settingsSet` (one at a time per server:
-// `busy`, which a game update, a restore and the Agent's deploy wait for), answered within `SETTINGS_SET_MS` (60 s,
+// name; one the report already has is kept), 409 while `blocked`, then `settingsSet` (one at a time per server: held
+// as `settingsSave` until the answer), answered within `SETTINGS_SET_MS` (60 s,
 // over the Agent's worst case of about 50 s), and the Agent's `{ applied, pending }`, or 502 with its refusal or why
 // it didn't answer; the password is passed on once and kept, logged and audited nowhere. Audited after the answer
 // (`game settings`, `auditDetails`; a refusal with its reason). Notices: `settings` (stream only, on each report
@@ -28,6 +28,7 @@ import { AgentRefused, beforeAgentRelease, type Agents } from '../agents/agents.
 import type { GameSettingsAnswer, GameSettingsState } from '../api.ts';
 import type { ServerSettings } from '../config.ts';
 import { GameRefused } from '../updates/factorio.ts';
+import type { Hold, Operations } from '../operations.ts';
 import { GAME_SETTINGS } from '../protocol.ts';
 import { auditDetails, bad, settingsRequest } from './game-settings-rules.ts';
 import type { RestartScheduler } from './restarts.ts';
@@ -53,14 +54,8 @@ export type GameSettingsDeps = {
   restarts: Pick<RestartScheduler, 'pending'>;
   /** The servers, for their names. */
   servers: Pick<ServerSettings, 'id' | 'name'>[];
-  /** What update runs on a server (a game update), by kind; null: none. */
-  updating: (serverId: string) => string | null;
-  /** Whether a restore runs on a server. */
-  restoring: (serverId: string) => boolean;
-  /** What deploy runs that a save must not race (`agentId`: the server's Agent): a hub deploy, or the Agent's own. */
-  deploying: (agentId: string) => 'hub' | 'agent' | null;
-  /** Whether a save is being uploaded to a server (`SaveUploads.busy`). */
-  uploading?: (serverId: string) => boolean;
+  /** What a save must not race, and its own hold. */
+  ops: Operations;
 };
 
 /** What a server reports before its Agent's first `settings`. */
@@ -81,7 +76,6 @@ export class GameSettings {
   #agentOf = new Map<string, string>();
   #serverOf = new Map<string, string>();
   #reports = new Map<string, GameSettingsReport>();
-  #saving = new Set<string>();
   /** The user verification the hub last knew each server's file to have (a save's, or a report's), for its notices. */
   #verification = new Map<string, boolean>();
 
@@ -101,11 +95,6 @@ export class GameSettings {
   /** Whether a server has game settings: an Agent runs it. */
   has(serverId: string): boolean {
     return this.#agentOf.has(serverId);
-  }
-
-  /** Whether a save of a server's game settings is under way. */
-  busy(serverId: string): boolean {
-    return this.#saving.has(serverId);
   }
 
   /** The Agent's latest report (or none yet), and why a save is refused now. */
@@ -134,7 +123,7 @@ export class GameSettings {
     if (blocked) throw new GameRefused(409, blocked);
     const { game_password, admins, ...settings } = req;
     const details = auditDetails(req, before);
-    this.#saving.add(serverId);
+    const hold: Hold = this.#d.ops.take('settingsSave', serverId, (why) => new GameRefused(409, why));
     let answer: GameSettingsAnswer;
     try {
       answer = await this.#d.agents.request(this.#agentOf.get(serverId)!, {
@@ -146,12 +135,12 @@ export class GameSettings {
     } catch (err) {
       const why = err instanceof AgentRefused ? err.message : `${name}'s Agent didn't answer: ${(err as Error).message}`;
       this.#d.hub.audit(by, 'game settings', serverId, `${details} (refused: ${why})`);
-      this.#saving.delete(serverId);
+      hold.release();
       // An Agent that wrote the file but answered too late has pushed it meanwhile: its report is what holds.
       this.#announce(serverId, this.#reports.get(serverId)?.settings?.require_user_verification, null);
       throw new GameRefused(502, why);
     }
-    this.#saving.delete(serverId);
+    hold.release();
     this.#d.hub.audit(by, 'game settings', serverId, details);
     // A file the hub never read held verification on as far as it knows (setup writes it on).
     if (!this.#verification.has(serverId)) this.#verification.set(serverId, true);
@@ -191,7 +180,7 @@ export class GameSettings {
       this.#d.hub.publish(serverId, { kind: 'settingsRolledBack', severity: 'problem', name: this.#name(serverId) });
     }
     // A save under way announces its own change (the Agent pushes right after its reply, which may be read first).
-    if (!this.#saving.has(serverId)) this.#announce(serverId, report.settings?.require_user_verification, null);
+    if (!this.#d.ops.held('settingsSave', serverId)) this.#announce(serverId, report.settings?.require_user_verification, null);
     this.#d.hub.publish(serverId, { kind: 'settings', severity: 'info' });
   }
 
@@ -206,14 +195,8 @@ export class GameSettings {
     }
     if (!agent?.connected) return "The Agent isn't connected.";
     if (!this.#reports.has(serverId)) return `${name}'s Agent hasn't reported its game settings yet.`;
-    if (this.#saving.has(serverId)) return `A save of ${name}'s game settings is under way.`;
-    const update = this.#d.updating(serverId);
-    if (update) return `A ${update} is running on ${name}.`;
-    if (this.#d.restoring(serverId)) return `A restore is running on ${name}.`;
-    if (this.#d.uploading?.(serverId)) return `A save upload is running on ${name}.`;
-    const deploy = this.#d.deploying(agentId);
-    if (deploy === 'hub') return 'A hub deploy is running.';
-    if (deploy === 'agent') return `${name}'s Agent is being deployed.`;
+    const busy = this.#d.ops.blocked('settingsSave', serverId);
+    if (busy) return busy;
     if (this.#d.restarts.pending(serverId)) return `A countdown is running on ${name}: cancel it first.`;
     if (MOVING.has(this.#d.services.ofServer(serverId)?.state ?? '')) return 'The server is starting or stopping: try again in a minute.';
     return null;

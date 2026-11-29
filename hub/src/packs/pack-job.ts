@@ -6,6 +6,7 @@
 // (stream only)/`packUpdateFinished` notices. A closing hub stops each wait and ticker without resolving it, leaving a
 // running update as a crash would. Hub core.
 
+import type { Hold } from '../operations.ts';
 import { rm } from 'node:fs/promises';
 import { listBackups } from '../backups/backups.ts';
 import type { ServerSettings } from '../config.ts';
@@ -42,6 +43,8 @@ export type Job = {
   log: string[];
   backup: string | null;
   pre: string | null;
+  /** Its `packUpdate` hold, from its start (`pack-update.ts`), given back at its end. */
+  hold: Hold;
 };
 
 export const clock = (ms: number) => {
@@ -95,6 +98,7 @@ export async function end(c: PacksCtx, job: Job, outcome: PackFinished, staging:
   const finished = Date.now();
   c.d.db.setPackUpdate(job.id, { outcome, finished, log: job.log.slice(-LOG_LINES).join('\n') });
   c.jobs.delete(job.serverId);
+  job.hold.release();
   c.d.hub.audit(job.actor, 'pack update', job.serverId, `${job.from} → ${job.version}: ${outcome}`);
   const severity: Severity = outcome === 'ok' ? 'good' : ['rolled back', 'failed', 'failed before swap'].includes(outcome) ? 'problem' : 'info';
   c.d.hub.publish(job.serverId, {

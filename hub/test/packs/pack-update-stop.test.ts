@@ -187,7 +187,7 @@ test('a pack update and a hub deploy refuse each other', async (t) => {
   await s.json(s.req('POST', '/api/servers/gtnh/pack/update', await s.toNew()), 202);
   const deploy = await s.req('POST', '/api/deploys', { part: 'hub', tag: 'hub-v2.7.0' });
   assert.equal(deploy.status, 409);
-  assert.equal(await deploy.text(), 'A pack update is running: deploy the hub once it is done.');
+  assert.equal(await deploy.text(), 'A pack update is running on GTNH: deploy the hub once it is done.');
   await s.close();
 
   const other = await withGithub(t);

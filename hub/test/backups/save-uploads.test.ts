@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { AgentRefused } from '../../src/agents/agents.ts';
 import { GameRefused } from '../../src/updates/factorio.ts';
+import { Operations, type Op } from '../../src/operations.ts';
 import { LIMITS } from '../../src/protocol.ts';
 import { PIECE, SAVES_FLOOR, SaveUploads } from '../../src/backups/save-uploads.ts';
 import type { Notice } from '../../src/types.ts';
@@ -14,7 +15,7 @@ import type { Upload } from '../../src/packs/uploads.ts';
 
 const ID = 'c'.repeat(32);
 
-async function setup(t: TestContext, o: { size?: number; fileName?: string; version?: string | null; connected?: boolean; busy?: string | null; refuse?: string } = {}) {
+async function setup(t: TestContext, o: { size?: number; fileName?: string; version?: string | null; connected?: boolean; busy?: Op; refuse?: string } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'save-uploads-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const bytes = randomBytes(o.size ?? PIECE * 2 + 1234);
@@ -27,6 +28,8 @@ async function setup(t: TestContext, o: { size?: number; fileName?: string; vers
   let taken = false;
   let done!: () => void;
   const ended = new Promise<void>((r) => (done = r));
+  const ops = new Operations([{ id: 'space', name: 'Space' }]);
+  if (o.busy) ops.take(o.busy, 'space', (why) => new Error(why));
   const uploads = new SaveUploads({
     hub: {
       publish: (_id: string, n: Notice) => {
@@ -49,7 +52,7 @@ async function setup(t: TestContext, o: { size?: number; fileName?: string; vers
       get: (id: unknown) => (id === ID && !taken ? upload : undefined),
       take: (id: unknown) => (id === ID && !taken ? ((taken = true), upload) : undefined),
     },
-    busy: () => o.busy ?? null,
+    ops,
   });
   /** The job's end: its last notice, then its clean-up (the file removed, the server free again). */
   const finished = (async () => {
@@ -109,8 +112,8 @@ test('refusals before anything is sent: unknown server, Agent away or too old, b
   assert.match(code(() => away.uploads.add('space', ID, 'x')), /^409 The server's Agent isn't connected/);
   const old = await setup(t, { version: 'agent-v1.2.0' });
   assert.match(code(() => old.uploads.add('space', ID, 'x')), new RegExp(`^409 .*agent-v1\\.2\\.0.*Deploy ${SAVES_FLOOR.replace(/\./g, '\\.')}`));
-  const busy = await setup(t, { busy: 'a game update is running' });
-  assert.match(code(() => busy.uploads.add('space', ID, 'x')), /^409 Not now: a game update is running/);
+  const busy = await setup(t, { busy: 'gameUpdate' });
+  assert.match(code(() => busy.uploads.add('space', ID, 'x')), /^409 A game update is running on Space: upload once it is done\./);
   const txt = await setup(t, { fileName: 'notes.txt' });
   assert.match(code(() => txt.uploads.add('space', ID, 'x')), /^400 A Factorio save is a \.zip/);
   for (const s of [away, old, busy, txt]) assert.deepEqual(s.requests, [], 'nothing sent');

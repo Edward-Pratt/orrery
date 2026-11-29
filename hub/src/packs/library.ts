@@ -6,14 +6,15 @@
 // `library/.add-*` and `work/runtime-*`, then moves `packs/` in and relinks); `state` (the entries newest first, each
 // with `usedBy`: the servers whose pack row is it or whose running update installs it; `runtimes` with each one's
 // linked servers; and the running add); `cancel` (until it is being stored; removes what it wrote); `deletePack` (409
-// naming the servers while used), `entry(id)`, `zip(id)` and `busy` (a hub deploy and an install wait); adds are
-// refused (409) while a New server install runs. Each add is audited at its start and end (`library add`, `library
+// naming the servers while used), `entry(id)` and `zip(id)`; adds are
+// refused (409) while a New server install runs (`Operations`, where each add holds `libraryAdd` until its end). Each add is audited at its start and end (`library add`, `library
 // runtime add`), cancels and deletes too (target `library`), and posts `libraryAdd` target events. `LibraryRefused`
 // (400/404/409). Hub core.
 
 import { readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { LibraryPack, LibraryRuntime, LibraryState } from '../api.ts';
+import type { Operations } from '../operations.ts';
 import type { Db, LibraryRow, RuntimeRow } from '../stats/db.ts';
 import type { ServerHub } from '../servers/servers.ts';
 import type { Uploads } from './uploads.ts';
@@ -40,8 +41,8 @@ export type LibraryDeps = {
   githubToken?: string;
   /** The servers whose running pack update installs an entry. */
   installing: (id: number) => string[];
-  /** Whether a New server install runs: adds wait for it. */
-  installRunning: () => boolean;
+  /** What an add must not race (a New server install), and each add's own hold. */
+  ops: Operations;
   /** Node's name for this host's architecture (default `process.arch`), for tests. */
   arch?: string;
 };
@@ -72,11 +73,6 @@ export class Library {
   stop(): void {
     this.#c.closed = true;
     this.#c.add?.abort.abort();
-  }
-
-  /** Whether an add runs (a hub deploy waits for it). */
-  busy(): boolean {
-    return this.#c.add !== undefined;
   }
 
   state(): LibraryState {

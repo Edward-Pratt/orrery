@@ -3,8 +3,8 @@
 // a call into the flow that does it: `state` (`GameState`: what its Agent last reported in `installed`, in memory, null
 // before; the history; the running update with its steps; `blocked`); `catalog`, `browse`, `thumbnail` and `check`
 // (`game-catalog.ts`, their bodies and queries checked in `game-messages.ts`); `update` and `cancel` (`game-run.ts`,
-// the hub's stop `game-stop.ts`, the job's steps, waits and end `game-job.ts`); `busy(id?)` (for `updating`), one per
-// server. This file re-exports `fitsLine` and `redact`. At start, a `running` row of its servers left by a restart is
+// the hub's stop `game-stop.ts`, the job's steps, waits and end `game-job.ts`); `busy(id?)` (for portal mod
+// updates), one per server, each held as `gameUpdate` in `Operations` from its check to its end. This file re-exports `fitsLine` and `redact`. At start, a `running` row of its servers left by a restart is
 // closed as `failed`, interrupted during its step: before the swap the Agent is told to cancel it when it connects;
 // either way the Agent's later `updateDone` is recorded on the row and announced, matched by the update's id: the last
 // hub's is gone, so the first id the Agent echoes in an `updateStep` (it resends a running update's latest on
@@ -18,6 +18,7 @@ import type { GameCatalog, GameState, ModBrowse, ModCheckAnswer } from '../api.t
 import type { ServerSettings } from '../config.ts';
 import type { Db } from '../stats/db.ts';
 import type { FactorioCatalog } from './factorio.ts';
+import type { Operations } from '../operations.ts';
 import type { RestartScheduler } from '../servers/restarts.ts';
 import type { ServerHub } from '../servers/servers.ts';
 import type { Services } from '../services/services.ts';
@@ -47,17 +48,8 @@ export type GameUpdatesDeps = {
   catalog: Pick<FactorioCatalog, 'releases' | 'resolve' | 'sha256' | 'download' | 'link' | 'browse' | 'thumbnail' | 'check'>;
   /** The servers, for their names. */
   servers: Pick<ServerSettings, 'id' | 'name'>[];
-  /** Whether a restore runs on a server. */
-  restoring: (serverId: string) => boolean;
-  /**
-   * What deploy runs that an update must not race (`agentId`: the server's Agent): a hub deploy (its restart would
-   * leave the update to the Agent alone), or the Agent's own (it restarts itself); null: none.
-   */
-  deploying: (agentId: string) => 'hub' | 'agent' | null;
-  /** Whether a save of a server's game settings is under way (`GameSettings.busy`): an update waits for it. */
-  settingsSaving?: (serverId: string) => boolean;
-  /** Whether a save is being uploaded to a server (`SaveUploads.busy`): an update's restart would cut it short. */
-  uploading?: (serverId: string) => boolean;
+  /** What an update must not race (a hub deploy's restart would leave it to the Agent alone), and its own hold. */
+  ops: Operations;
 };
 
 /**

@@ -1,6 +1,6 @@
 // `Deploys`' answer and refusals (`deploys.ts`): each part's releases by the release rules (`release-rules.ts`), what
 // each part runs (`running-release.ts`), a failed GitHub check (`github.ts`'s reader), GitHub off, the refusals, and
-// restores and hub deploys excluding each other. The hub and dashboard deploys are `deploy-rows.test.ts`, a Mod's
+// restores and hub deploys excluding each other, also across the hub's restart. The hub and dashboard deploys are `deploy-rows.test.ts`, a Mod's
 // `deploy-mod.test.ts`; the shared setup is `deploys-world.ts`.
 
 import assert from 'node:assert/strict';
@@ -13,7 +13,7 @@ import { startHub } from '../../src/start.ts';
 import { loadedRelease } from '../../src/updates/running-release.ts';
 import { loginAs } from '../web/web-hub.ts';
 import { until } from '../fake-mod.ts';
-import { JARS, modRunning, rel, RELEASES, rows, start, world } from './deploys-world.ts';
+import { JARS, modRunning, rel, RELEASES, rows, start, status, world } from './deploys-world.ts';
 
 test('releases per part, newest first, without drafts, prereleases or foreign tags; a plain checkout runs dev', async (t) => {
   const w = world(t);
@@ -122,11 +122,29 @@ test('restores and hub deploys exclude each other', async (t) => {
   const restoring = s.post('/api/servers/gtnh/restore', { name: '2026-09-26-06-00-00.zip' });
   await until(() => release !== undefined);
   const refused = await s.deploy({ part: 'hub', tag: 'hub-v2.7.0' });
-  assert.deepEqual([refused.status, await refused.text()], [409, 'A restore is running: deploy the hub once it is done.']);
+  assert.deepEqual([refused.status, await refused.text()], [409, 'A restore is running on GTNH: deploy the hub once it is done.']);
   release();
   assert.equal((await restoring).status, 200);
 
   assert.equal((await s.deploy({ part: 'hub', tag: 'hub-v2.7.0' })).status, 202);
   const res = await s.post('/api/servers/gtnh/restore', { name: '2026-09-26-06-00-00.zip' });
   assert.deepEqual([res.status, await res.text()], [409, 'A hub deploy is running: restore once it is done.']);
+});
+
+test('a hub deploy the last hub left running still holds: a restore waits for its end', async (t) => {
+  const restore: RunRestore = async () => 'restored';
+  const w = world(t, { restore });
+  const first = await start(t, w, { restore });
+  assert.equal((await first.deploy({ part: 'hub', tag: 'hub-v2.7.0' })).status, 202);
+  await first.close();
+  const s = await start(t, w, { restore }); // the deploy's restart: its unit still gates
+  await until(() => w.systemd.calls.some((c) => c.at(-1) === 'gtnh.service'));
+  await new Promise((r) => setImmediate(r)); // the hub has read that the server's service is stopped
+  const refused = await s.post('/api/servers/gtnh/restore', { name: '2026-09-26-06-00-00.zip' });
+  assert.deepEqual([refused.status, await refused.text()], [409, 'A hub deploy is running: restore once it is done.']);
+  status(w, { tag: 'hub-v2.7.0', from: 'dev', outcome: 'ok', finished: new Date().toISOString(), log: 'stayed up' });
+  w.systemd.states['orrery-deploy@hub-v2.7.0.service'] = 'inactive';
+  await until(() => s.notices.some((n) => n.type === 'notice' && n.kind === 'deployFinished'));
+  assert.equal((await rows(s))[0]!.outcome, 'ok');
+  assert.equal((await s.post('/api/servers/gtnh/restore', { name: '2026-09-26-06-00-00.zip' })).status, 200);
 });

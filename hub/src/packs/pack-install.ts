@@ -3,7 +3,8 @@
 // `<root>/servers/<id>`/`<root>/java/<id>`; the game port 1–65535 and not another server's `server.properties` (25565
 // without one) or a Pending server's; no unit (`systemctl show --property=LoadState`, not `not-found`); a Mod build for
 // the pack's Minecraft version; the EULA; memory like `6G`; a start script from `startScripts` (`pack-zip.ts`), which
-// must set `-Xmx`/`-Xms`; one install at a time, not during a library add), then in the background (`install` target
+// must set `-Xmx`/`-Xms`; one install at a time, not during a library add: held as `install` in `Operations` until
+// it ends), then in the background (`install` target
 // events: unpack, write, mod, done or failed): the runtime link first, the zip unpacked into `work/install/` and its
 // content root renamed to `<root>/servers/<id>`, `eula.txt`, `server-port`, the Mod's jar and `config/orrery.cfg`
 // (Forge's format: `hubHost`, `hubPort`, `serverId`, a 64-hex `token`), the memory edit (`-Xm([sx])\S+`) and, ticked,
@@ -22,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import type { PendingServers, StartScript } from '../api.ts';
 import type { ServerSettings } from '../config.ts';
 import type { LibraryRow } from '../stats/db.ts';
+import type { Hold } from '../operations.ts';
 import type { InstallStep } from '../types.ts';
 import { RUNTIME } from './library.ts';
 import { installMarker, javaLink, serverDir, settings, sourceEntry, type PacksCtx } from './pack-ctx.ts';
@@ -38,7 +40,7 @@ export const PENDING_FILE = '.orrery-pending.json';
 const ROOT_SCRIPT = '/usr/local/lib/orrery/add-server.sh';
 const REPO_SCRIPT = fileURLToPath(new URL('../../../deploy/add-server.sh', import.meta.url));
 
-export type Install = { id: string; name: string; by: string; byName: string; started: number; step: string; detail: string; libraryId: number };
+export type Install = { id: string; name: string; by: string; byName: string; started: number; step: string; detail: string; libraryId: number; hold: Hold };
 
 export function pendingServers(c: PacksCtx): PendingServers {
   const i = c.install;
@@ -74,8 +76,8 @@ export async function startInstall(c: PacksCtx, body: Record<string, unknown>, b
   }
   const entry = sourceEntry(c, body);
   if (c.install) throw new PackRefused(409, `${c.install.name} is being installed: one install at a time.`);
-  if (c.d.library.busy()) throw new PackRefused(409, 'A library add is running: install once it is done.');
-  const install: Install = { id, name, by, byName, started: Date.now(), step: 'unpack', detail: 'Checking', libraryId: entry.id };
+  const hold = c.d.ops.take('install', undefined, (why) => new PackRefused(409, why));
+  const install: Install = { id, name, by, byName, started: Date.now(), step: 'unpack', detail: 'Checking', libraryId: entry.id, hold };
   c.install = install; // claimed before the first await: two requests can't both pass
   let build: { tag: string; asset: string } | undefined;
   let script: StartScript | undefined;
@@ -103,6 +105,7 @@ export async function startInstall(c: PacksCtx, body: Record<string, unknown>, b
     if (!script.memory) throw new PackRefused(400, `${startScript} sets no -Xmx or -Xms for the memory: pick another start script.`);
   } catch (err) {
     c.install = undefined;
+    hold.release();
     throw err;
   }
   c.d.hub.audit(by, 'server install', id, `${name}: ${entry.name} ${entry.version}, port ${gamePort}, ${memory}, ${runtime ?? 'system java'}`);
@@ -192,6 +195,7 @@ async function endInstall(c: PacksCtx, i: Install, work: string): Promise<void> 
   await rm(work, { recursive: true, force: true }).catch(() => {});
   await rm(installMarker(c), { force: true }).catch(() => {});
   if (c.install === i) c.install = undefined;
+  i.hold.release();
 }
 
 /** Removes everything an install wrote under an id: its folder, Java link, pack data and Pending row. */

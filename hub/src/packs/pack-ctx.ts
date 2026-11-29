@@ -2,7 +2,8 @@
 // reference), the running install and whether the hub is closing (both read and written here, so `stop()` reaches a
 // running update); and the lookups they all use: a server's settings, whether it can have a pack (`has`: a folder, a
 // linked service and a Mod token; else 404), one with an adopted pack and no update running (else 409), why an update
-// can't start now (`blockedReason`: an update, a restore, a Mod or hub deploy, a countdown), the folders under the
+// can't start now (`blockedReason`: an update, a hold its row of `Operations` names (a restore, a Mod or hub deploy),
+// a countdown), the folders under the
 // Environment's root (`extras/<server>/`, `java/<server>`, `work/<server>/`, `servers/<id>`, `work/installing.json`)
 // and a source (`{ library: <id> }`, an entry in the library). Hub core.
 
@@ -52,10 +53,8 @@ export function adopted(c: PacksCtx, serverId: string): ServerSettings {
 
 export function blockedReason(c: PacksCtx, serverId: string, name: string): string | null {
   if (c.jobs.has(serverId)) return `A pack update is running on ${name}.`;
-  if (c.d.restoring(serverId)) return `A restore is running on ${name}.`;
-  const deploy = c.d.deploying(serverId);
-  if (deploy === 'mod') return `A Mod deploy onto ${name} is running.`;
-  if (deploy === 'hub') return 'A hub deploy is running.';
+  const busy = c.d.ops.blocked('packUpdate', serverId);
+  if (busy) return busy;
   // Its Stop would clash with the countdown (`CountdownRunning`), after the backup.
   if (c.d.restarts.pending(serverId)) return `A countdown is running on ${name}: cancel it first.`;
   return null;

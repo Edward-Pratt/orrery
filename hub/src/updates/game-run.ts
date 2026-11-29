@@ -31,6 +31,9 @@ export async function startUpdate(c: GameCtx, serverId: string, body: unknown, b
   const blocked = blockedReason(c, serverId);
   if (blocked) throw new GameRefused(409, blocked);
   const installed = c.installed.get(serverId)!; // blocked without it
+  // Held from here: nothing it waits for starts while the portal answers; the job takes the hold over.
+  const hold = c.d.ops.take('gameUpdate', serverId, (why) => new GameRefused(409, why));
+  let held = false;
   c.starting.add(serverId);
   try {
     const plan = await planUpdate(c, req, installed);
@@ -49,7 +52,7 @@ export async function startUpdate(c: GameCtx, serverId: string, body: unknown, b
     const factorio: FactorioDownload = { version: req.factorio, url: c.d.catalog.download(req.factorio), sha256 };
     const update = randomUUID();
     if (!fitsLine({ type: 'update', factorio, mods, id: update })) throw new GameRefused(409, `The update is over the Agent port's ${LIMITS.lineBytes}-byte line: pick fewer mods.`);
-    const now = blockedReason(c, serverId, true); // things may have changed while the portal answered
+    const now = blockedReason(c, serverId, hold); // things may have changed while the portal answered
     if (now) throw new GameRefused(409, now);
     const job: Job = {
       id: 0,
@@ -72,17 +75,20 @@ export async function startUpdate(c: GameCtx, serverId: string, body: unknown, b
       log: [],
       backup: null,
       quiet: undefined,
+      hold,
     };
     job.id = c.d.db.startPackUpdate(serverId, { from: job.from, to: job.to, changes: plan.changes, by: byName, started: job.started });
     // The Agent takes an update only once the last one's end is sent: nothing more of that one comes.
     c.late.delete(serverId);
     c.jobs.set(serverId, job);
+    held = true;
     c.d.hub.audit(by, 'game update', serverId, `${job.from} → ${job.to}${plan.changes.length ? `: ${plan.changes.join(', ')}` : ''}`);
     c.d.hub.publish(serverId, { severity: 'info', kind: 'packUpdateStarted', from: job.from, to: job.to, by: byName });
     void begin(c, job, factorio, mods);
     return job.id;
   } finally {
     c.starting.delete(serverId);
+    if (!held) hold.release();
   }
 }
 

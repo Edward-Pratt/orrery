@@ -50,7 +50,7 @@ test('an add streams its progress then its end; the replay holds only the latest
   assert.deepEqual(replay().map((e) => 'phase' in e && e.phase), ['finished']);
 });
 
-test('Cancel stops an add and leaves nothing behind; a second add while one runs, and a hub deploy, are refused', async (t) => {
+test('Cancel stops an add and leaves nothing behind; a second add while one runs, and a hub deploy, are refused, the deploy not once it ended', async (t) => {
   const w = world(t);
   w.config.integrations.github = {
     repo: 'Edward-Pratt/orrery',
@@ -73,6 +73,7 @@ test('Cancel stops an add and leaves nothing behind; a second add while one runs
   assert.deepEqual(await lib(), { packs: [], runtimes: [], running: null });
   assert.deepEqual(files(), []);
   assert.equal((await s.req('POST', '/api/library/cancel')).status, 409); // nothing running
+  assert.equal((await s.req('POST', '/api/deploys', { part: 'hub', tag: 'hub-v2.7.0' })).status, 202, 'its hold went with it');
   assert.deepEqual((await s.audit('library')).map((e) => `${e.action}: ${e.details}`), [
     `library add: GT New Horizons 2.7.6 from ${URL_FORGE}`,
     'library cancel: GT New Horizons 2.7.6',

@@ -11,7 +11,7 @@
 // its handle has the `LiveFeed`, `Hosts` (the seam for another host's samples) and the Agent port's `agentPort`
 // promise, and its `close` stops everything in order (open event streams included). The seam for whole-hub tests.
 // It keeps the order of construction, starts and awaits, the checks and `Services`; the parts are built by
-// `start-core.ts` (database, `ServerHub` and its listeners, `updating`, `Late`), `start-backups.ts` (`Stats`, Backup
+// `start-core.ts` (database, `ServerHub` and its listeners, `Operations`, `updating`, `Late`), `start-backups.ts` (`Stats`, Backup
 // watchdogs, `Restores`), `start-game.ts` (game updates, mod updates, moderation, game settings, save uploads),
 // `start-deploys.ts` (`Deploys`) and `start-packs.ts` (uploads, library, packs). Nothing from `agents.start()` to
 // `startFrontend` awaits, so `GameUpdates` and `GameSettings` listen before any Agent can connect.
@@ -127,7 +127,7 @@ export async function startHub(config: Config, deps: HubDeps): Promise<HubHandle
   if (systemd && !deps.run) throw new Error('integrations.systemd needs a systemctl runner');
   if (github && !(deps.github && deps.run)) throw new Error('integrations.github needs a GitHub reader and a systemctl runner');
   const late: Late = {};
-  const { db, touch, hub, live, updating, restarts, playtime, lag, quests, links } = buildCore(config, deps, late);
+  const { db, touch, hub, live, ops, updating, restarts, playtime, lag, quests, links } = buildCore(config, deps, late);
 
   const port = minecraft ? await hub.listen(minecraft.listenPort) : undefined;
   console.log(port === undefined ? '[hub] Minecraft integration off: no mod port' : `[hub] listening on 127.0.0.1:${port}`);
@@ -155,12 +155,12 @@ export async function startHub(config: Config, deps: HubDeps): Promise<HubHandle
   const services = systemd && new Services(hub, restarts, systemd, config.servers, checkList ?? [], deps.run!, agents, updating); // checked above
   late.services = services;
   services?.start();
-  const restores = buildRestores(config, deps, { hub, services, agents, agentOf, stats, updating, late });
-  const { gameUpdates, modUpdates, modsZip, moderation, gameSettings } = startGame(config, deps, { hub, db, agents, services, restarts, restores, updating, late });
+  const restores = buildRestores(config, deps, { hub, services, agents, agentOf, stats, ops, late });
+  const { gameUpdates, modUpdates, modsZip, moderation, gameSettings } = startGame(config, deps, { hub, db, agents, services, restarts, ops });
   const dbCopies = join(dirname(config.dbPath), 'db-backups');
-  const deploys = startDeploys(config, deps, { hub, db, restarts, agents, restores, updating, gameSettings, dbCopies, late });
-  const { uploads, library, packs } = buildPacks(config, deps, { hub, db, services, restarts, restores, deploys, agents, port, late });
-  const saveUploads = buildSaveUploads({ hub, agents, uploads, agentOf, updating, gameSettings, restores, deploys, late });
+  const deploys = startDeploys(config, deps, { hub, db, restarts, agents, ops, dbCopies });
+  const { uploads, library, packs } = buildPacks(config, deps, { hub, db, services, restarts, ops, deploys, agents, port, late });
+  const saveUploads = buildSaveUploads(hub, agents, uploads, ops);
   const roles = web && new Roles(db.users, (entry) => db.audit(entry));
   const users = roles && new Users(db.users, roles, (entry) => db.audit(entry), { knownServer: (id) => config.servers.some((s) => s.id === id) });
   const frontend = discord ? await deps.startFrontend(hub, stats, restarts, links, discord, users || undefined) : undefined;

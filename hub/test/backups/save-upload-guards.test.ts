@@ -33,7 +33,7 @@ test('while a save upload runs on a server, deploys, a restore, a game update an
     return [res.status, await res.text()];
   };
   const settings = async () => (await h.json<{ blocked: string | null }>(h.req('GET', '/api/servers/space/settings'))).blocked;
-  assert.deepEqual(await h.refused({ part: 'hub', tag: 'hub-v2.7.0' }), [409, 'A save upload is running: deploy the hub once it is done.']);
+  assert.deepEqual(await h.refused({ part: 'hub', tag: 'hub-v2.7.0' }), [409, 'A save upload is running on Space Age: deploy the hub once it is done.']);
   assert.deepEqual(await h.refused({ part: 'agent', tag: TAG, host: 'vm' }), [409, 'A save upload is running on Space Age: deploy the Agent once it is done.']);
   assert.deepEqual(await restore(), [409, 'A save upload is running on Space Age: restore once it is done.']);
   assert.equal((await h.game()).blocked, 'A save upload is running on Space Age.');

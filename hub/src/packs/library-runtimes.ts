@@ -45,7 +45,9 @@ export function startRuntime(c: LibraryCtx, body: unknown, by: string, byName: s
   const arch = ARCH[c.d.arch ?? process.arch];
   if (!arch) throw new LibraryRefused(400, `Temurin has no build for this host's architecture (${c.d.arch ?? process.arch}).`);
   if (c.add) throw new LibraryRefused(409, `${c.add.name} ${c.add.version} is being added: one add at a time.`);
-  if (c.d.installRunning()) throw new LibraryRefused(409, 'A New server install is running: add once it is done.');
+  const busy = c.d.ops.blocked('libraryAdd');
+  if (busy) throw new LibraryRefused(409, busy);
+  const hold = c.d.ops.take('libraryAdd', undefined, (why) => new LibraryRefused(409, why)); // checked above, in this step
   const add: Add = {
     add: c.next++,
     kind: 'runtime',
@@ -59,6 +61,7 @@ export function startRuntime(c: LibraryCtx, body: unknown, by: string, byName: s
     abort: new AbortController(),
     cancelled: false,
     storing: false,
+    hold,
   };
   c.add = add;
   c.d.hub.audit(by, 'library runtime add', 'library', `Temurin ${feature}`);

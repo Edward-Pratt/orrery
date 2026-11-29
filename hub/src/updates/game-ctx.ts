@@ -5,10 +5,12 @@
 // lookups they all use: a server's name (`nameOf`, 404 unless an Agent runs it: `has`), an Agent's running job
 // (`jobOf`) and why an update can't start now (`blockedReason`, `GameState.blocked`: an update running, its Agent not
 // connected or not reported yet (an Agent on a release below `AGENT_FLOOR` never reports: it has no game updates, and
-// the reason names the setup re-run), a restore on it, a save of its game settings (`settingsSaving`,
-// `GameSettings.busy`), a save upload (`uploading`), a hub deploy or its Agent's own (until its `deployResult`), a countdown). Hub core.
+// the reason names the setup re-run), a hold its row of `Operations` names (a restore on it, a save of its game
+// settings, a save upload, a hub deploy or its Agent's own, until its `deployResult`), a countdown; `mine`: the
+// caller's own hold, for its check again before the job). Hub core.
 
 import { AGENT_FLOOR, beforeAgentFloor } from '../agents/agents.ts';
+import type { Hold } from '../operations.ts';
 import type { FactorioMod } from '../types.ts';
 import { GameRefused } from './factorio.ts';
 import type { Job } from './game-job.ts';
@@ -53,10 +55,10 @@ export function jobOf(c: GameCtx, agentId: string): Job | undefined {
   return serverId === undefined ? undefined : c.jobs.get(serverId);
 }
 
-/** Why an update can't start on the server now; null: it can. `starting`: the caller's own start is under way. */
-export function blockedReason(c: GameCtx, serverId: string, starting = false): string | null {
+/** Why an update can't start on the server now; null: it can. `mine`: the caller's own start, under way. */
+export function blockedReason(c: GameCtx, serverId: string, mine?: Hold): string | null {
   const name = nameOf(c, serverId);
-  if (c.jobs.has(serverId) || (!starting && c.starting.has(serverId))) return `A game update is running on ${name}.`;
+  if (c.jobs.has(serverId) || (!mine && c.starting.has(serverId))) return `A game update is running on ${name}.`;
   const agent = c.d.agents.get(c.agentOf.get(serverId)!);
   if (!agent?.connected) return `${name}'s Agent isn't connected.`;
   if (!c.installed.has(serverId)) {
@@ -64,12 +66,8 @@ export function blockedReason(c: GameCtx, serverId: string, starting = false): s
     if (beforeAgentFloor(agent.version)) return `${name}'s Agent runs ${agent.version}, which has no game updates: the friend re-runs setup-agent-host.sh at ${AGENT_FLOOR} or later.`;
     return `${name}'s Agent hasn't said what it runs yet.`;
   }
-  if (c.d.restoring(serverId)) return `A restore is running on ${name}.`;
-  if (c.d.settingsSaving?.(serverId)) return `A save of ${name}'s game settings is under way.`;
-  if (c.d.uploading?.(serverId)) return `A save upload is running on ${name}.`;
-  const deploy = c.d.deploying(c.agentOf.get(serverId)!);
-  if (deploy === 'hub') return 'A hub deploy is running.';
-  if (deploy === 'agent') return `${name}'s Agent is being deployed.`;
+  const busy = c.d.ops.blocked('gameUpdate', serverId, mine);
+  if (busy) return busy;
   if (c.d.restarts.pending(serverId)) return `A countdown is running on ${name}: cancel it first.`;
   return null;
 }

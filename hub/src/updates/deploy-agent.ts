@@ -1,5 +1,6 @@
-// An Agent's deploy, for `Deploys`: refused (`DeployRefused`, 409) for an Agent that isn't connected or with a game
-// update, a restore, a save of its game settings (`settingsSaving`, `GameSettings.busy`), a save upload (`uploading`) or a countdown on its server,
+// An Agent's deploy, for `Deploys`: refused (`DeployRefused`, 409) for an Agent that isn't connected, while a hold its
+// row of `Operations` names stands on its server (a pack or game update, a restore, a save of its game settings, a
+// save upload: the hold's words, then "deploy the Agent once it is done"), with a countdown on its server,
 // and for an Agent whose hello names a release below `AGENT_FLOOR` (`beforeAgentFloor`: it can't deploy itself; the
 // refusal names the setup re-run at the floor, with no row). An Agent deploys itself: its `deploy` request
 // (`Agents.request`; the reply means its deploy unit started, and a refusal or no answer is the error, the row
@@ -10,9 +11,10 @@
 // until its write went out) changes nothing; failed after `AGENT_DEPLOY_MS` (20 min, over its unit's
 // `TimeoutStartSec=15min`, so the hub never stops waiting while that unit runs) without either. The deploy runs until
 // that result, or 20 min after the hello (its unit holds the Agent's deploy lock): every deploy is refused meanwhile,
-// naming the Agent and tag, and `agentBusy` stays true. Hub core.
+// naming the Agent and tag, and its server's `agentDeploy` hold stands, taken with the row. Hub core.
 
 import { beforeAgentFloor } from '../agents/agents.ts';
+import type { Hold } from '../operations.ts';
 import type { AgentMsg, DeployOutcome, DeployRow, Release } from '../types.ts';
 import { amend, begin, finish, later, type DeployCtx } from './deploy-rows.ts';
 import { DeployRefused, FLOOR } from './release-rules.ts';
@@ -38,11 +40,8 @@ export async function deployAgent(c: DeployCtx, release: Release, agentId: strin
   const agent = agents.get(agentId)!;
   const name = c.d.hub.get(agent.server)?.name ?? agent.server;
   if (!agent.connected) throw new DeployRefused(409, `${agent.name} isn't connected.`);
-  const updating = c.d.updating(agent.server);
-  if (updating) throw new DeployRefused(409, `A ${updating} is running on ${name}: deploy the Agent once it is done.`);
-  if (c.d.restoring(agent.server)) throw new DeployRefused(409, `A restore is running on ${name}: deploy the Agent once it is done.`);
-  if (c.d.settingsSaving?.(agent.server)) throw new DeployRefused(409, `A save of ${name}'s game settings is under way: deploy the Agent once it is done.`);
-  if (c.d.uploading?.(agent.server)) throw new DeployRefused(409, `A save upload is running on ${name}: deploy the Agent once it is done.`);
+  const busy = c.d.ops.blocked('agentDeploy', agent.server);
+  if (busy) throw new DeployRefused(409, busy);
   if (c.d.restarts.pending(agent.server)) throw new DeployRefused(409, `A countdown is running on ${name}: cancel it first.`);
   // A release from before the Agent's deploys refuses `deploy`: say what works instead of failing a row.
   if (beforeAgentFloor(from)) {
@@ -52,6 +51,7 @@ export async function deployAgent(c: DeployCtx, release: Release, agentId: strin
   let row!: DeployRow;
   let open = true; // the row; its listeners stay on until the result
   let timeout: NodeJS.Timeout | undefined;
+  let hold: Hold | undefined;
   const arm = (fn: () => void) => {
     clearTimeout(timeout);
     if (timeout) c.timers.delete(timeout);
@@ -84,6 +84,7 @@ export async function deployAgent(c: DeployCtx, release: Release, agentId: strin
     clearTimeout(timeout);
     if (timeout) c.timers.delete(timeout);
     c.agentDeploys.delete(agentId);
+    hold?.release();
   };
   const done = (outcome: Exclude<DeployOutcome, 'running'>, log: string) => {
     if (!open) return;
@@ -91,6 +92,7 @@ export async function deployAgent(c: DeployCtx, release: Release, agentId: strin
     stop();
     finish(c, row, outcome, log);
   };
+  hold = c.d.ops.take('agentDeploy', agent.server, (why) => new DeployRefused(409, why)); // checked above, in this step
   c.starting = true;
   try {
     row = begin(c, 'agent', agentId, from, tag, by);

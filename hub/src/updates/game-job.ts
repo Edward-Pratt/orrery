@@ -5,9 +5,10 @@
 // counts from the Agent's latest step for the update (or the hub's latest request), as `docs/protocol.md` has the
 // Agent repeat a running step at least every 60 s), `tellCancel` (`updateCancel` that can't reach it goes on its next `agentUp`), the waits (`wait`,
 // a server event or a time-out; `ticker`, live detail every second; `inactive`, the unit read until stopped or the hub closes) and the
-// end (`end`: the row closed, audited `game update`, announced as `packUpdateFinished`; one the hub ends, not the
+// end (`end`: the row closed, its `gameUpdate` hold given back, audited `game update`, announced as `packUpdateFinished`; one the hub ends, not the
 // Agent, awaits the Agent's later end). A closing hub stops each wait and ticker without resolving it. Hub core.
 
+import type { Hold } from '../operations.ts';
 import type { HubEvent } from '../servers/servers.ts';
 import { untilStopped } from '../services/until-stopped.ts';
 import type { PackFinished, PackStep, PackStepState, Severity } from '../types.ts';
@@ -52,6 +53,8 @@ export type Job = {
   log: string[];
   backup: string | null;
   quiet: NodeJS.Timeout | undefined;
+  /** Its `gameUpdate` hold, from its check (`game-run.ts`), given back at its end. */
+  hold: Hold;
 };
 
 /** The Agent said nothing about the update for `quietMs`: the hub gives it up (its later end still goes on the row). */
@@ -93,6 +96,7 @@ export function end(c: GameCtx, job: Job, outcome: PackFinished, fromAgent = fal
   if (c.closed) return;
   clearTimeout(job.quiet);
   c.jobs.delete(job.serverId);
+  job.hold.release();
   // Ended during the hub's countdown (its `updateDone`): no stop now, and `hubStop` sees the countdown cancelled.
   if (job.stopping && !job.resumed && job.window === 'countdown') c.d.restarts.cancel(job.serverId, ENDED_BY, 'the hub');
   if (!fromAgent) c.late.set(job.serverId, { row: job.id, update: job.update, from: job.from, to: job.to, started: job.started });

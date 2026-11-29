@@ -6,16 +6,18 @@
 // 404): `add(serverId, upload, by)` refuses before anything is sent (`GameRefused`: 404 an unknown server or no such
 // finished upload; 400 not a `.zip` (`basename` of its file name, cut to 200) or over 1 GiB (`LIMITS.saveBytes`); 409
 // its Agent away or below `SAVES_FLOOR` (`agent-v1.3.0`, with the deploy text), one already sending to that server,
-// or `busy` (a pack or game update, a game settings save, a restore, its Agent's deploy)), takes the upload from
+// or a hold its row of `Operations` names (a pack or game update, a game settings save, a restore, a hub deploy or its
+// Agent's: the hold's words, then "upload once it is done")), holds `saveUpload` on the server until it ends, takes the upload from
 // `Uploads` and sends it in the background: `saveUploadStart`, then a `saveChunk` per `PIECE` (512 KiB, base64) at
 // its offset, each awaited (60 s) before the next, then `saveUploadEnd` (5 min) for the stored name; `saveUpload`
 // notices (stream only) for `sending` (at most once a second), `storing`, then `done` or `failed`, a failure sending
 // `saveUploadCancel`; audited (`save upload`: the file and size, then the stored name or why it failed); the hub's
-// copy removed at the end whatever happens. `busy(id?)` (no id: to any server), which deploys, restores, game updates and game settings saves wait for. Hub core.
+// copy removed at the end whatever happens. `busy(id?)` (no id: to any server). Hub core.
 import { open, unlink } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { AgentRefused, beforeAgentRelease, type Agents } from '../agents/agents.ts';
 import { GameRefused } from '../updates/factorio.ts';
+import type { Operations } from '../operations.ts';
 import { LIMITS } from '../protocol.ts';
 import type { ServerHub } from '../servers/servers.ts';
 import type { Upload, Uploads } from '../packs/uploads.ts';
@@ -34,8 +36,8 @@ export type SaveUploadsDeps = {
   hub: Pick<ServerHub, 'publish' | 'audit'>;
   agents: Pick<Agents, 'list' | 'get' | 'request'>;
   uploads: Pick<Uploads, 'get' | 'take'>;
-  /** Why nothing may be stored on a server now (a game update, a restore, a deploy), or null. */
-  busy: (serverId: string) => string | null;
+  /** What an upload must not race (a game update, a restore, a deploy), and its own hold. */
+  ops: Operations;
 };
 
 /**
@@ -46,7 +48,6 @@ export type SaveUploadsDeps = {
 export class SaveUploads {
   #d: SaveUploadsDeps;
   #agentOf = new Map<string, string>();
-  #running = new Set<string>();
 
   constructor(deps: SaveUploadsDeps) {
     this.#d = deps;
@@ -59,7 +60,7 @@ export class SaveUploads {
 
   /** Whether an upload is being sent to a server now (undefined: to any). */
   busy(serverId?: string): boolean {
-    return serverId === undefined ? this.#running.size > 0 : this.#running.has(serverId);
+    return this.#d.ops.held('saveUpload', serverId);
   }
 
   /**
@@ -75,18 +76,18 @@ export class SaveUploads {
     if (agent.version && beforeAgentRelease(agent.version, SAVES_FLOOR)) {
       throw new GameRefused(409, `This server's Agent runs ${agent.version}, which can't take uploaded saves. Deploy ${SAVES_FLOOR} or later from the Host page (Releases).`);
     }
-    if (this.#running.has(serverId)) throw new GameRefused(409, 'A save is already being uploaded to this server.');
-    const why = this.#d.busy(serverId);
-    if (why) throw new GameRefused(409, `Not now: ${why}.`);
+    if (this.busy(serverId)) throw new GameRefused(409, 'A save is already being uploaded to this server.');
+    const why = this.#d.ops.blocked('saveUpload', serverId);
+    if (why) throw new GameRefused(409, why);
     const found = this.#d.uploads.get(uploadId);
     if (!found) throw new GameRefused(404, 'No such finished upload.');
     const file = basename(found.fileName).slice(0, 200);
     if (!/\.zip$/i.test(file)) throw new GameRefused(400, 'A Factorio save is a .zip file.');
     if (found.size > LIMITS.saveBytes) throw new GameRefused(400, 'Saves are at most 1 GiB.');
+    const hold = this.#d.ops.take('saveUpload', serverId, (why) => new GameRefused(409, why)); // checked above, in this step
     const upload = this.#d.uploads.take(uploadId)!;
-    this.#running.add(serverId);
     this.#d.hub.audit(by, 'save upload', serverId, `${file} (${upload.size} bytes)`);
-    void this.#send(serverId, agentId, uploadId as string, file, upload, by).finally(() => this.#running.delete(serverId));
+    void this.#send(serverId, agentId, uploadId as string, file, upload, by).finally(() => hold.release());
     return { file };
   }
 

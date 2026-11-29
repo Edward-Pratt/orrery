@@ -5,6 +5,7 @@
 package run.orrery
 
 import run.orrery.ui.theme.ArmilTheme
+import run.orrery.ui.theme.OrreryType
 import run.orrery.ui.ActionButton
 import android.os.Bundle
 import android.graphics.Color
@@ -73,7 +74,7 @@ class MainActivity : ComponentActivity() {
         // Dark is home (Armil): light bar icons on the ground, whatever the phone's own theme.
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         setContent {
-            ArmilTheme {
+            ArmilTheme(type = OrreryType) {
                 Surface(Modifier.fillMaxSize()) {
                     val scope = rememberCoroutineScope()
                     LaunchedEffect(Unit) { check() }

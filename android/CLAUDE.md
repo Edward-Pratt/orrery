@@ -28,8 +28,10 @@ Settings, with push (#103's parts 1 to 3).
 - `ui/theme/Armil.kt` is Armil's Compose theme, generated, never edited: from the Armil artifact's
   `project/tokens.json`, `node <armil>/project/dist/build-compose.mjs --out android/app/src/main/java/run/orrery/ui/theme/Armil.kt
   --package run.orrery.ui.theme --accent orrery` (same tokens, same bytes; rebuild when the tokens change). The App
-  is in `ArmilTheme` (dark, whatever the phone's setting; light system-bar icons). Its four faces aren't in `res/font`
-  yet (Armil ships woff2; Android wants TTF), so the phone's own stand in.
+  is in `ArmilTheme` (dark, whatever the phone's setting; light system-bar icons). Its four faces are TTFs in `res/font`
+  (`ui/theme/ArmilFonts.kt`, `OrreryType`): Armil ships woff2 only, so each is its latin woff2 decompressed with
+  `woff2_decompress` (latin-ext falls back to the phone's face); their OFL texts are in `assets/licences/`. Redo them
+  when Armil's fonts change.
 - `push/`: `PushSetup.kt` (Firebase in this build, the App's switch, Android's permission, FCM's token through
   `getToken`, deprecated in Firebase Messaging 26 but its `register()` needs an opt-in the hub's sends aren't proven
   with; the phone's name), `OrreryMessagingService.kt` (not exported: a

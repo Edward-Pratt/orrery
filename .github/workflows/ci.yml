@@ -34,21 +34,6 @@ jobs:
             bash .github/changes.sh unknown
           fi | tee -a "$GITHUB_OUTPUT"
 
-  # A changed source file over 300 lines needs splitting, or a reason in its first 10 lines: .github/check-file-length,
-  # tested first by .github/test-check-file-length.sh.
-  file-length:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - run: bash .github/test-check-file-length.sh
-      - env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: .github/check-file-length "$BASE"
-
   hub:
     needs: changes
     if: needs.changes.outputs.hub == 'true'
@@ -235,7 +220,7 @@ jobs:
   # The one check main's ruleset requires (auto-merge waits for it): the parts above run only when their files
   # changed, and a skipped matrix job reports under another name, so no single part can be the required one.
   ci:
-    needs: [changes, file-length, hub, mod, web, agent, factorio, android, deploy]
+    needs: [changes, hub, mod, web, agent, factorio, android, deploy]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

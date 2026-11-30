@@ -81,13 +81,10 @@ bash deploy/test-offhost-copy.sh          # offhost-copy.sh, with a fake restic 
 bash deploy/test-setup-copy-target.sh     # the copy target's setup, with fake pacman, curl, btrfs, useradd and systemctl
 bash .github/test-changes.sh              # which parts CI runs (.github/changes.sh)
 bash .github/test-release.sh              # the release script against a throwaway repo, mod-jars.sh, agent-tarball.sh, factorio-zip.sh, factorio-publish.sh and release-gate.sh (needs zip, unzip and jq)
-bash .github/test-check-file-length.sh    # the check below, in a throwaway repo
-bash .github/check-file-length main     # no source file the branch changed is over 300 lines, or it says why: `modular-exempt: <reason>` in the first 10 lines
 ```
 
-No source file is over 300 lines unless it says why (`modular-exempt: <reason>`), and `check-file-length` fails CI on
-any changed one that doesn't, even one that shrank. Touching a file near the cap, move the part being changed into its
-own module first, then change it.
+Split code by responsibility, never by line count. About 300 lines is a prompt to ask whether a file does two jobs, not
+a limit, and nothing checks length. One job: leave the file whole. A change that only moves code goes in its own commit.
 
 Behaviour that needs a real server (event hooks, command capture) can only be checked by the manual
 smoke test in the release's notes (older releases: their tickets) — say so rather than claiming it works.

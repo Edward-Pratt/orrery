@@ -12,9 +12,9 @@
     "lint": "oxlint --type-aware --deny-warnings src test"
   },
   "devDependencies": {
-    "@types/node": "~24.19.2",
-    "oxlint": "1.95.0",
-    "oxlint-tsgolint": "7.0.2008",
+    "@types/node": "~24.19.4",
+    "oxlint": "1.96.0",
+    "oxlint-tsgolint": "7.0.2009",
     "typescript": "^7.0.2"
   },
   "packageManager": "pnpm@12.21.0"

@@ -15,14 +15,14 @@
     "samples": "ORRERY_WRITE_SAMPLES=1 node --test test/api-samples.test.ts"
   },
   "dependencies": {
-    "@hono/node-server": "^2.1.11",
+    "@hono/node-server": "^2.1.13",
     "discord.js": "^14.28.1",
     "hono": "^4.13.21"
   },
   "devDependencies": {
-    "@types/node": "~24.19.2",
-    "oxlint": "1.95.0",
-    "oxlint-tsgolint": "7.0.2008",
+    "@types/node": "~24.19.5",
+    "oxlint": "1.98.0",
+    "oxlint-tsgolint": "7.0.2009",
     "typescript": "^7.0.2"
   },
   "packageManager": "pnpm@12.21.0"

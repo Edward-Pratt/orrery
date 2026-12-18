@@ -1,15 +1,15 @@
 # The App's plugin and library versions, in one place (Dependabot reads it).
 [versions]
 agp = "9.5.3"
-kotlin = "2.4.21"
-composeBom = "2026.11.01"
+kotlin = "2.5.0"
+composeBom = "2026.12.00"
 activityCompose = "1.13.0"
 junit = "4.13.2"
 serialization = "1.13.0"
 okhttp = "5.5.1"
 lifecycle = "2.11.1"
 coroutines = "1.11.0"
-firebaseBom = "35.2.0"
+firebaseBom = "35.3.0"
 googleServices = "4.6.0"
 
 [libraries]
